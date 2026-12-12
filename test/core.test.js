@@ -84,4 +84,27 @@ test('a failed upload stops scheduling, drains in-flight work and skips lastUplo
   assert.deepEqual(events, ['broken', 'in-flight', 'finished']);
 });
 
+test('preserves the cause and reports a useful reason without a message', async () => {
+  for (const [cause, hint] of [
+    [
+      Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' }),
+      /ECONNREFUSED/,
+    ],
+    [{ name: 'AccessDenied', message: ' ' }, /AccessDenied/],
+    [new AggregateError([new Error('socket closed')]), /socket closed/],
+  ]) {
+    await assert.rejects(
+      uploadFiles([{ to: 'app.js' }], 1, async () => {
+        throw cause;
+      }),
+      (error) => {
+        assert.equal(error.cause, cause);
+        assert.match(error.message, /app\.js/);
+        assert.match(error.message, hint);
+        return true;
+      },
+    );
+  }
+});
+
 test.run();

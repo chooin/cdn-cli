@@ -1,9 +1,11 @@
 # cdn-cli
 
 [![npm](https://img.shields.io/npm/v/cdn-cli.svg)](https://www.npmjs.com/package/cdn-cli)
-![Node.js 16+](https://img.shields.io/badge/node-%3E%3D16-43853d)
+![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-43853d)
 
-把构建产物上传到阿里云 OSS、腾讯云 COS 或七牛云 Kodo。可以先发布 JS 和 CSS，再更新引用它们的 HTML。工具只上传文件，不删除远端资源，也不刷新 CDN 缓存。
+将构建产物上传到阿里云 OSS 或 S3 兼容对象存储，支持先发布 JS、CSS 等资源，再更新引用它们的 HTML。工具只上传文件，不删除远端对象，也不刷新 CDN 缓存。
+
+v7 要求 Node.js 20 或更高版本，建议使用 Node.js 22 或 24。当前锁定的 AWS SDK 已在 Node.js 20 上验证。使用忽略 `npm-shrinkwrap.json` 的包管理器时，可能会装到要求更高 Node.js 版本的依赖。[npm 12 发布说明](https://github.com/npm/cli/releases/tag/v12.0.0)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/deploy.svg#still">
@@ -12,13 +14,13 @@
 
 ## 快速开始
 
-在项目根目录生成[带注释的 YAML 模板](./templates/cdn.config.yaml)。
+在项目根目录生成配置。包提供 `cdn` 和 `cdn-cli` 两个命令，下面用 `npx cdn-cli` 调用。
 
 ```sh
 npx cdn-cli init --format yaml
 ```
 
-编辑 `cdn.config.yaml`。下面以阿里云 OSS 为例，把 `dist/` 下的文件上传到存储桶根目录。请替换桶名和地域，密钥通过环境变量传入。
+编辑 `cdn.config.yaml`，填写要发布的环境。以下示例把 `dist/` 下的文件上传到桶的根目录。
 
 ```yaml
 rules:
@@ -33,59 +35,107 @@ environments:
     type: aliyun
     bucket: my-site
     region: oss-cn-hangzhou
+  staging:
+    type: s3
+    bucket: my-site-1250000000
+    endpoint: https://cos.ap-shanghai.myqcloud.com
 ```
 
 ```sh
-# 构建后先核对路径和顺序，无需密钥
+# 构建后核对文件、目标路径和上传顺序，无需密钥
 npx cdn-cli deploy production --dry-run
+npx cdn-cli deploy staging --dry-run
 
-# 在终端或 CI 中设置 accessKeyId 和 accessKeySecret 后再发布
+# 设置 accessKeyId 和 secretAccessKey 后正式发布
 npx cdn-cli deploy production
 ```
 
-`init --format yml` 生成 `cdn.config.yml`。不传 `--format` 时仍生成 [JS 模板](./templates/cdn.config.js)，普通项目用 `.js`，ES 模块项目用 `.cjs`。也支持用 `cdn.config.mjs` 搭配 `export default`。当前目录只保留一份配置。
+`--dry-run` 在本地检查规则与所选环境的选项，预览期间无需连接对象存储。正式发布可用 `--concurrency 5` 临时调整并发数。
 
-## 必填字段
+`init` 默认生成 `cdn.config.js`，在 ES 模块项目中生成 `cdn.config.cjs`。也支持 `--format yml` 生成 `cdn.config.yml`，或手写以 `export default` 导出配置的 `cdn.config.mjs`。当前目录只保留一份配置。 [JS 模板](./templates/cdn.config.js) · [YAML 模板](./templates/cdn.config.yaml)
 
-| 字段                         | 填写说明                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| `rules`                      | 上传规则数组，至少一条。每条都要填写 `from` 和 `to`。                                       |
-| `rules[].from`               | 本地目录、文件或 glob。相对路径从运行命令的目录开始计算。                                   |
-| `rules[].to`                 | 远端目录前缀。`.` 表示根目录，填 `assets` 会将 `dist/js/app.js` 上传到 `assets/js/app.js`。 |
-| `environments`               | 按环境名组织的配置。名称自定，例如 `production` 对应 `deploy production`。                  |
-| `environments.<环境名>.type` | 存储服务，选 `aliyun`、`tencent` 或 `qiniu`。`debug` 只做本地预览。                         |
+## 存储环境
 
-### 正式上传时必填
+`environments` 按名称配置目标，名称对应 `deploy` 参数。CLI 只校验选中的环境，`type` 必填，选择 `aliyun` 或 `s3`。
 
-只需配置目标环境。下表字段可写在该环境的 `type` 旁边，**留空或省略时读取同名环境变量**。例如 `accessKeyId` 对应 `process.env.accessKeyId`。建议把密钥放在 CI 的密钥管理中。
+正式上传需要 `bucket`、`accessKeyId` 和 `secretAccessKey`。这三个字段和 `region` 优先读取配置，留空或省略时读取同名环境变量。建议通过终端或 CI 密钥管理提供密钥。`domain` 可选，也可通过同名环境变量设置，仅用于显示资源地址。
 
-| 服务        | `bucket` 上传目标                                                                                    | `region` 所在地域    | 访问凭证                                              |
-| ----------- | ---------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------- |
-| 阿里云 OSS  | 存储桶名                                                                                             | 如 `oss-cn-hangzhou` | `accessKeyId` 为密钥 ID，`accessKeySecret` 为配对密钥 |
-| 腾讯云 COS  | [含 APPID 的完整桶名](https://cloud.tencent.com/document/product/436/56390)，如 `my-site-1250000000` | 如 `ap-shanghai`     | `secretId` 为 API 密钥 ID，`secretKey` 为配对密钥     |
-| 七牛云 Kodo | 存储空间名                                                                                           | 无需填写             | `accessKey` 标识账户，`secretKey` 用于签发上传凭证    |
+- **阿里云 OSS** 使用 HTTPS 和 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)。`region` 必填，例如 `oss-cn-hangzhou`。内网可填 `oss-cn-hangzhou-internal`，签名仍使用 `cn-hangzhou`。加速域名 `oss-accelerate` 不能代替桶的地域。
+- **S3** 使用 AWS SigV4，`region` 可省略。当配置和同名环境变量均未指定时，CLI 从标准 S3 端点推断 AWS、腾讯云 COS、七牛云和火山引擎 TOS 的地域。R2 使用 `auto`。未指定端点或无法识别时默认 `us-east-1`。其他地域的 AWS 桶或自建服务请显式填写 `region`。
 
-七牛云默认只新增文件。同名文件返回 614 时，如果需要重复发布 `index.html`，可在该环境的 `type: qiniu` 旁设置 **`overwrite: true`**。这会允许覆盖该环境本次发布的所有同名对象。每个文件开始上传时才签发[限定目标路径的凭证](https://developer.qiniu.com/kodo/manual/put-policy)。
+### S3 地址和上传选项
 
-## 可选字段
+以下选项仅适用于 `type: s3`。
 
-YAML 中以 `*` 开头的匹配模式需要加引号，例如 `'**/*.html'`。
+- `endpoint` 省略时使用 AWS 对应地域的地址。兼容服务需填写其 S3 地址，使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。指定自定义端点时也忽略宿主机的 FIPS 和双栈端点设置。
+- `forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
+- `requestTimeoutMs` 控制单次 PUT 的超时，默认 300000 毫秒（5 分钟）。连接超时为 10 秒，连接空闲超时为 60 秒。遇到超时、临时网络错误或 HTTP 408、429、500、502、503、504 时，CLI 会逐步延长等待时间，最多重试两次。每次重新读取文件并保留原有写入条件。
+- `overwrite` 默认允许更新同名对象。设置 `overwrite: false` 后，每次 [PUT](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 都带 `If-None-Match: *`。该选项依赖服务端支持条件写入，忽略该请求头的服务仍可能覆盖。
 
-- 每条规则的 `ignore`、`lastUpload` 和 `noCache` 都是字符串数组，留空等同于 `[]`。可按源目录或工作目录写路径，例如 `index.html` 和 `./dist/index.html` 都能匹配 `dist/index.html`。
-- `ignore` 跳过匹配项，`lastUpload` 等所有普通文件上传成功后再上传匹配项。每条规则默认至少要选中一个文件，只有允许缺失的规则才设置 `optional: true`。
-- `noCache` 为 OSS 和 COS 对象设置 [`Cache-Control: no-cache`](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers/Cache-Control)，复用缓存前需重新验证。七牛云不设置此响应头。
-- 顶层 `concurrency` 为并发文件数，默认 10，可用 `--concurrency 5` 临时覆盖。环境中的 `domain` 只影响日志显示的地址。
+**只新增模式下如何重复发布**　支持条件写入的端点遇到已有对象会返回 412，即使内容相同也会中止。部分成功后重跑可用新的 `to` 前缀。需要持续更新 `index.html` 等固定文件名时，请先确认允许覆盖，再移除 `overwrite: false`。CLI 不会自动跳过冲突或取消写入条件。
 
-配置文件、`node_modules` 和指向源目录外的符号链接会被跳过。通配符默认不包含隐藏文件，如需发布 `.well-known`，可单独配置 `from: dist/.well-known` 和 `to: .well-known`。
+JS 和 YAML 模板都带有 `aws`、`r2`、`minio` 和 `tos` 环境，统一使用 `type: s3`。构建后可直接预览。
 
-目标路径冲突、必需规则为空或所有规则都为空时，会在上传前终止。上传失败时命令以非零状态码退出，已上传的文件不会回滚。
+```sh
+npx cdn-cli deploy aws --dry-run
+npx cdn-cli deploy r2 --dry-run
+npx cdn-cli deploy minio --dry-run
+npx cdn-cli deploy tos --dry-run
+```
 
-## 从 5.x 升级
+正式发布前填写所选环境的 `bucket`，提供该服务的 `accessKeyId` 和 `secretAccessKey`，并核对实际端点和签名地域。R2 的 `ACCOUNT_ID` 占位符须替换后才能上传。
 
-6.x 按 glob 的公共源目录计算远端路径，修正了嵌套通配符和花括号可能导致的路径偏移。以 `dist/js/app.js` 为例，原来 `to: static` 的配置可按下表迁移。升级后请先用 `--dry-run` 核对目标地址。
+| S3 服务             | `region` 示例 | `endpoint` 示例                               | 填写要点                                                                                                                                                       |
+| ------------------- | ------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Amazon S3           | `us-east-1`   | 省略                                          | 按存储桶填写地域。 [Amazon S3 地域与端点](https://docs.aws.amazon.com/general/latest/gr/s3.html)                                                               |
+| 腾讯云 COS          | `ap-shanghai` | `https://cos.ap-shanghai.myqcloud.com`        | 桶名包含 APPID，例如 `my-site-1250000000`。 [COS 接入](https://cloud.tencent.com/document/practice/436/41284)                                                  |
+| 七牛云 Kodo         | `cn-east-1`   | `https://s3.cn-east-1.qiniucs.com`            | 桶名使用空间概览中的 S3 空间名。 [七牛 S3 域名](https://developer.qiniu.com/kodo/4088/s3-access-domainname)                                                    |
+| Cloudflare R2       | `auto`        | `https://ACCOUNT_ID.r2.cloudflarestorage.com` | 将 `ACCOUNT_ID` 替换为实际账户 ID。 [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/)                                                              |
+| MinIO               | `us-east-1`   | `http://127.0.0.1:9000`                       | 地址仅用于本地示例。按部署填写地址和地域，路径式寻址设 `forcePathStyle: true`。 [MinIO S3 兼容性](https://docs.min.io/aistor/developers/s3-api-compatibility/) |
+| 火山引擎 TOS        | `cn-beijing`  | `https://tos-s3-cn-beijing.volces.com`        | 按桶所在地域填写 S3 端点。 [TOS 地域与端点](https://docs.volcengine.com/docs/torch-object-storage/regions-and-endpoints?lang=zh)                               |
+| DigitalOcean Spaces | `us-east-1`   | `https://nyc3.digitaloceanspaces.com`         | 官方 AWS SDK 示例使用此签名地域，端点按 Space 所在区域填写。 [Spaces AWS SDK](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/)               |
 
-| `from`                        | 5.x 目标                | 6.x 目标           | 保持原地址的 `to` |
+## 上传规则
+
+- `rules` 至少一条，每条都要填写 `from` 和 `to`。`from` 支持目录、文件或 glob，相对路径从运行命令的目录计算。`to` 是远端前缀，`.` 表示桶的根目录。例如 `from: dist` 和 `to: assets` 会把 `dist/js/app.js` 上传到 `assets/js/app.js`。
+- `ignore`、`lastUpload` 和 `noCache` 都是字符串数组，支持按源目录或项目目录匹配。YAML 中以 `*` 开头的模式需要引号，例如 `'**/*.html'`。`ignore` 跳过匹配文件，`lastUpload` 等普通文件全部成功后再上传匹配文件，`noCache` 为匹配对象设置 `Cache-Control: no-cache`。
+- 每条规则默认至少匹配一个文件。规则允许为空时设 `optional: true`。顶层 `concurrency` 默认是 10。
+- 扫描跳过配置文件、`node_modules` 和指向源目录外的符号链接。通配符默认排除隐藏文件，如需发布 `.well-known`，可单独配置 `from: dist/.well-known` 和 `to: .well-known`。
+
+目标路径冲突、必需规则为空或没有待上传文件时，命令在上传前退出。上传失败会停止安排新任务，等待已开始的请求结束，并以非零状态码退出。已上传的对象不会回滚。
+
+## 升级到 v7
+
+同时更新配置文件和 CI 中的环境变量，再用 `--dry-run` 核对目标路径。
+
+| 旧配置                                               | v7 写法                                                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 阿里云 OSS `type: aliyun`，`accessKeySecret`         | 保留 `type: aliyun`，密钥改为 `secretAccessKey`，`region` 填原生 OSS 地域 ID                  |
+| 腾讯云 COS `type: tencent`，`secretId` / `secretKey` | 改用 `type: s3` 和 `accessKeyId` / `secretAccessKey`，填写 COS 地域、S3 端点和带 APPID 的桶名 |
+| 七牛云 Kodo `type: qiniu`，`accessKey` / `secretKey` | 改用 `type: s3` 和 `accessKeyId` / `secretAccessKey`，核对 S3 空间名、地域和端点              |
+| 七牛云默认只新增文件                                 | v7 默认覆盖同名对象。需要只新增时，先确认端点支持条件写入，再设 `overwrite: false`            |
+| `type: debug` 或模板中的 `debug` 环境                | 删除旧预览配置，改用 `cdn deploy <实际环境> --dry-run`                                        |
+
+### 从 5.x 升级时的 glob 路径
+
+6.x 起按 glob 的公共源目录计算对象路径。以 `dist/js/app.js` 和旧配置 `to: static` 为例。
+
+| `from`                        | 5.x 目标                | 6.x 起的目标       | 保持原地址的 `to` |
 | ----------------------------- | ----------------------- | ------------------ | ----------------- |
 | `dist` 或 `dist/**`           | `static/js/app.js`      | `static/js/app.js` | `static`          |
 | `dist/**/*.js` 或 `dist/**/*` | `static/dist/js/app.js` | `static/js/app.js` | `static/dist`     |
 | `./dist/js/*.js`              | `static/dist/js/app.js` | `static/app.js`    | `static/dist/js`  |
+
+## 开发与更新依赖
+
+源码可用 `pnpm install --frozen-lockfile` 或 npm 9–11 的 `npm ci` 安装。更新依赖时，请保留开发依赖，用 npm 9–11 更新完整的 `npm-shrinkwrap.json`，然后同步 pnpm 锁文件。
+
+```sh
+npm install --package-lock-only --engine-strict --ignore-scripts
+pnpm import
+pnpm install --frozen-lockfile
+npm test
+npm run test:package
+```
+
+提交前核对两份锁文件。安装包验证在临时项目中检查模板、OSS 签名和本地 S3 请求，不使用真实云凭证。

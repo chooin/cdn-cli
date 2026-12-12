@@ -16,30 +16,26 @@ export interface UploadFile {
 
 export type Put = (file: UploadFile) => Promise<void>;
 
-export type Storage =
-  | {
-      type: 'aliyun';
-      region: string;
-      bucket: string;
-      accessKeyId: string;
-      accessKeySecret: string;
-    }
-  | {
-      type: 'qiniu';
-      overwrite: boolean;
-      bucket: string;
-      accessKey: string;
-      secretKey: string;
-    }
-  | {
-      type: 'tencent';
-      region: string;
-      bucket: string;
-      secretId: string;
-      secretKey: string;
-    };
+export type Uploader = { put: Put; close?(): void };
 
-export type Target = Storage['type'] | 'debug';
+interface StorageCredentials {
+  bucket: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+export interface S3Storage extends StorageCredentials {
+  type: 's3';
+  endpoint?: string;
+  forcePathStyle?: boolean;
+  overwrite?: boolean;
+  requestTimeoutMs?: number;
+}
+
+export type Storage = (StorageCredentials & { type: 'aliyun' }) | S3Storage;
+
+export type Target = Storage['type'];
 
 export interface DeployOptions {
   dryRun?: boolean;
@@ -48,9 +44,6 @@ export interface DeployOptions {
 
 export interface Config {
   rules: Rule[];
-  environments: Record<
-    string,
-    { type: Target; overwrite?: boolean; [key: string]: unknown }
-  >;
+  environments: Record<string, { type: Target; [key: string]: unknown }>;
   concurrency?: number;
 }

@@ -8,30 +8,44 @@ rules:
     optional: false # 仅当这条规则允许没有文件时才改为 true
     ignore: ['**/*.map'] # 可选，跳过源映射文件
     lastUpload: ['**/*.html'] # 可选，其他资源上传成功后再发布 HTML
-    noCache: ['**/*.html'] # 可选，OSS 和 COS 设置 Cache-Control 为 no-cache
+    noCache: ['**/*.html'] # 可选，设置 Cache-Control 为 no-cache
 
 # 必填，环境名对应 deploy 后的参数。只保留需要的环境即可。
 # 各环境的 type 必填。正式上传时，其他必填项留空会读取同名环境变量。
 # 建议通过环境变量提供密钥。domain 可选，仅用于显示资源地址。
+# 用 cdn deploy <环境名> --dry-run 预览。
 environments:
   production:
     type: aliyun # 阿里云 OSS
     bucket: '' # 必填，存储桶名称
     region: '' # 必填，存储桶所在地域，例如 oss-cn-hangzhou
     accessKeyId: '' # 必填，阿里云访问密钥 ID
-    accessKeySecret: '' # 必填，与 accessKeyId 配对的访问密钥
+    secretAccessKey: '' # 必填，与 accessKeyId 配对的访问密钥
   testing:
-    type: qiniu # 七牛云 Kodo
-    overwrite: false # 需要更新同名文件（如 index.html）时设为 true
-    bucket: '' # 必填，存储空间名称
-    accessKey: '' # 必填，标识账户的 AccessKey
-    secretKey: '' # 必填，用于签发上传凭证的 SecretKey
-  development:
-    type: tencent # 腾讯云 COS
-    bucket: '' # 必填，含 APPID 的完整桶名，例如 my-site-1250000000
-    region: '' # 必填，存储桶所在地域，例如 ap-shanghai
-    secretId: '' # 必填，腾讯云 API 密钥 ID
-    secretKey: '' # 必填，与 secretId 配对的 API 密钥
-  debug:
-    type: debug # 只预览本地文件，无需存储桶和密钥
-    domain: https://example.com
+    type: s3 # AWS S3 或 S3 兼容服务
+    bucket: '' # 必填，存储桶名称
+    # region: us-east-1 # 可选，按端点推断，未识别时用 us-east-1
+    accessKeyId: '' # 必填，访问密钥 ID
+    secretAccessKey: '' # 必填，与 accessKeyId 配对的访问密钥
+    # endpoint: http://127.0.0.1:9000 # 可选，省略时使用 AWS S3 区域地址
+    # forcePathStyle: true # 可选，自建服务需要路径式寻址时开启
+    # overwrite: false # 可选，服务支持条件写入时阻止覆盖
+    # requestTimeoutMs: 300000 # 可选，每次 PUT 的超时毫秒数
+  aws:
+    type: s3
+    # region: ap-southeast-1 # 桶不在 us-east-1 时填写实际地域
+    bucket: '' # 填写桶名
+  r2:
+    type: s3
+    endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com # 将 ACCOUNT_ID 替换为 Cloudflare 账户 ID
+    bucket: '' # 填写 R2 桶名
+  minio:
+    type: s3
+    # region: us-east-1 # 可选，按 MinIO 部署填写地域
+    endpoint: http://127.0.0.1:9000 # 按部署填写地址
+    forcePathStyle: true
+    bucket: '' # 填写桶名
+  tos:
+    type: s3
+    endpoint: https://tos-s3-cn-beijing.volces.com # 使用该地域的 S3 地址
+    bucket: '' # 填写桶名

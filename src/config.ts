@@ -1,78 +1,6 @@
 import { readConfig } from './config-file';
-import type { Config, DeployOptions, Rule, Storage } from './types';
-
-function resolveStorage(
-  name: string,
-  raw: Config['environments'][string],
-  preview: boolean,
-): Storage | undefined {
-  const { type } = raw;
-  if (!['aliyun', 'qiniu', 'tencent', 'debug'].includes(type)) {
-    const problem = type ? `无效值 ${type}` : '必填';
-    throw new Error(
-      `environments.${name}.type（${problem}）请选择存储服务 aliyun、qiniu、tencent 或本地预览 debug`,
-    );
-  }
-  if (
-    type === 'qiniu' &&
-    raw.overwrite !== undefined &&
-    typeof raw.overwrite !== 'boolean'
-  ) {
-    throw new Error(`environments.${name}.overwrite 必须为布尔值`);
-  }
-  if (preview || type === 'debug') return;
-
-  const missing: string[] = [];
-  function required(key: string, description: string): string {
-    const input = raw[key];
-    const value = input == null || input === '' ? process.env[key] : input;
-    if (typeof value === 'string' && value.trim()) return value;
-    missing.push(`  environments.${name}.${key}（${description}）`);
-    return '';
-  }
-
-  let storage: Storage;
-  switch (type) {
-    case 'aliyun':
-      storage = {
-        type,
-        bucket: required('bucket', 'OSS 存储桶名称'),
-        region: required('region', '存储桶所在地域，例如 oss-cn-hangzhou'),
-        accessKeyId: required('accessKeyId', '阿里云访问密钥 ID'),
-        accessKeySecret: required('accessKeySecret', '与该 ID 配对的访问密钥'),
-      };
-      break;
-    case 'qiniu':
-      storage = {
-        type,
-        overwrite: raw.overwrite ?? false,
-        bucket: required('bucket', '七牛云存储空间名称'),
-        accessKey: required('accessKey', '七牛云 AccessKey，标识账户'),
-        secretKey: required('secretKey', '七牛云 SecretKey，用于签发上传凭证'),
-      };
-      break;
-    case 'tencent':
-      storage = {
-        type,
-        bucket: required(
-          'bucket',
-          '含 APPID 的完整桶名，例如 my-site-1250000000',
-        ),
-        region: required('region', '存储桶所在地域，例如 ap-shanghai'),
-        secretId: required('secretId', '腾讯云 API 密钥 ID'),
-        secretKey: required('secretKey', '与该 ID 配对的 API 密钥'),
-      };
-      break;
-  }
-  if (missing.length) {
-    throw new Error(
-      `以下必填字段需要非空字符串，可在配置中填写或设置同名环境变量\n${missing.join(
-        '\n',
-      )}`,
-    );
-  }
-  return storage;
-}
+import { resolveStorage } from './storage';
+import type { DeployOptions, Rule } from './types';
 
 function validateRule(rule: Rule, index: number) {
   for (const key of ['from', 'to'] as const) {
@@ -132,7 +60,6 @@ export async function loadConfig(name: string, options: DeployOptions = {}) {
   return {
     filename,
     rules: config.rules,
-    target: raw.type,
     storage: resolveStorage(name, raw, options.dryRun ?? false),
     domain: domain.replace(/\/+$/, ''),
     concurrency,
