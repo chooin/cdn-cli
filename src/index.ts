@@ -1,25 +1,30 @@
-import { setConfig, config } from './config';
-import { upload } from './utils';
+import path from 'path';
+import { cyan, dim, green, yellow } from 'kleur';
+import { loadConfig } from './config';
+import { scanFiles } from './files';
+import { createUploader } from './providers';
+import { uploadFiles } from './upload';
+import type { DeployOptions } from './types';
 
-const deploy = async (environment: string): Promise<any> => {
-  await setConfig(environment);
-
-  console.log(
-    `${'状态'.padStart(4)}${'缓存'.padStart(
-      8,
-    )}${'本地资源 -> 远端资源'.padStart(16)}`,
+export async function deploy(name: string, options: DeployOptions = {}) {
+  const { filename, rules, domain, target, storage, concurrency } =
+    await loadConfig(name, options);
+  const files = await scanFiles(rules, filename, (message) =>
+    console.warn(yellow(message)),
   );
+  const put = storage && (await createUploader(storage));
+  const status = put ? green('✓') : cyan('[预览]');
 
-  let files: File[] = config.rules.map((rule) => rule.files).flat();
-
-  await upload(
-    config.environment.type,
-    files.filter((file) => !file.isLastUpload),
-  );
-  await upload(
-    config.environment.type,
-    files.filter((file) => file.isLastUpload),
-  );
-};
-
-export { deploy };
+  await uploadFiles(files, concurrency, async (file) => {
+    if (put) await put(file);
+    const from = path
+      .relative(process.cwd(), file.from)
+      .split(path.sep)
+      .join('/');
+    const cache = file.isNoCache
+      ? yellow(target === 'qiniu' ? ' [未设置缓存头]' : ' [no-cache]')
+      : '';
+    console.log(`${status} ${from} ${dim('→')} ${domain}/${file.to}${cache}`);
+  });
+  console.log(`${put ? '上传' : '预览'}完成，共 ${files.length} 个文件`);
+}

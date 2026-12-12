@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+  width="1040" height="428" viewBox="0 0 1040 428" role="img" aria-labelledby="title desc">
+  <title id="title">cdn-cli 发布演示</title>
+  <desc id="desc">运行 cdn deploy production，先上传 app.js 和 app.css，最后上传设置了 no-cache 的 index.html。纸飞机飞过云层，三个文件上传完成。</desc>
+  <defs id="still">
+    <linearGradient id="sky" x1=".2" y1="0" x2=".43" y2="1">
+      <stop stop-color="#18285f"/><stop offset=".42" stop-color="#434da2"/>
+      <stop offset=".7" stop-color="#8a7bdd"/><stop offset="1" stop-color="#f0a1bd"/>
+    </linearGradient>
+    <radialGradient id="sunset">
+      <stop stop-color="#ffdfaa"/><stop offset=".34" stop-color="#ffa195" stop-opacity=".95"/>
+      <stop offset=".7" stop-color="#ee83af" stop-opacity=".34"/><stop offset="1" stop-color="#c283ed" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff6cb"/><stop offset="1" stop-color="#ffc0a5"/>
+    </linearGradient>
+    <linearGradient id="far" x2=".1" y2=".86">
+      <stop stop-color="#ffccb1"/><stop offset=".55" stop-color="#ef9eb5"/><stop offset="1" stop-color="#a482d2"/>
+    </linearGradient>
+    <linearGradient id="mid" x2=".04" y2=".9">
+      <stop stop-color="#b696eb"/><stop offset=".6" stop-color="#806bd0"/><stop offset="1" stop-color="#564eab"/>
+    </linearGradient>
+    <linearGradient id="near" x2="0" y2="1">
+      <stop stop-color="#635cba"/><stop offset="1" stop-color="#343d8f"/>
+    </linearGradient>
+    <linearGradient id="wing" x1=".1" y1=".3" x2="1" y2=".5">
+      <stop stop-color="#c8e4ff"/><stop offset=".46" stop-color="#f3f6ff"/><stop offset="1" stop-color="#fffdf4"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2=".1">
+      <stop stop-color="#4844ad"/><stop offset=".6" stop-color="#8b95ed"/><stop offset="1" stop-color="#eee6ff"/>
+    </linearGradient>
+    <linearGradient id="sail" x1=".21" y1=".8" x2=".82" y2=".3">
+      <stop stop-color="#ffdab7"/><stop offset=".42" stop-color="#fff1de"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#131c43"/><stop offset="1" stop-color="#18162f"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".2" x2=".65" y2="1">
+      <stop stop-color="#fff" stop-opacity=".48"/><stop offset="1" stop-color="#9995df" stop-opacity=".25"/>
+    </linearGradient>
+    <filter id="shadow" x="-18%" y="-22%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="15" stdDeviation="17" flood-color="#111541" flood-opacity=".44"/>
+    </filter>
+    <clipPath id="scene"><rect width="1040" height="428" rx="24"/></clipPath>
+    <clipPath id="typing"><rect class="type" x="108" y="127" width="280" height="36"/></clipPath>
+    <path id="star" d="M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10" fill="currentColor"/>
+    <path id="check" d="M0 0l5 5L16 -7" fill="none" stroke="#6ee7c4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+  <style>
+    .mono { font: 21px 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace; fill: #f1f3ff }
+    .path { fill: #b3c7ff }
+    .arrow { fill: #8290bd }
+    .type { animation: type 9s steps(21,end) infinite }
+    .cursor { animation: cursor 9s steps(21,end) infinite; opacity: 0 }
+    .js { animation: js 9s ease-out infinite }
+    .css { animation: css 9s ease-out infinite }
+    .html { animation: html 9s ease-out infinite }
+    .done { animation: done 9s ease-out infinite }
+    .plane { animation: fly 9s ease-in-out infinite; transform-origin: 854px 145px }
+    .trail { animation: trace 9s linear infinite }
+    .spark { animation: glint 4.5s ease-in-out infinite }
+    .mist { animation: drift 18s ease-in-out infinite }
+    @keyframes type { 0%,14%,43%,100% {width:280px} 15%,20% {width:0} }
+    @keyframes cursor {
+      0%,19%,46%,100% {opacity:0} 20% {opacity:1;transform:translateX(0)}
+      43%,45% {opacity:1;transform:translateX(277px)}
+    }
+    @keyframes js   { 0%,12%,51%,100% {opacity:1} 15%,47% {opacity:0} }
+    @keyframes css  { 0%,12%,59%,100% {opacity:1} 15%,55% {opacity:0} }
+    @keyframes html { 0%,12%,72%,100% {opacity:1} 15%,68% {opacity:0} }
+    @keyframes done { 0%,12%,81%,100% {opacity:1} 15%,77% {opacity:0} }
+    @keyframes fly {
+      0%,100% {transform:translate(0,0) rotate(0deg)}
+      24% {transform:translate(-10px,6px) rotate(2deg)}
+      45% {transform:translate(-18px,16px) rotate(5deg)}
+      75% {transform:translate(9px,-8px) rotate(-3deg)}
+    }
+    @keyframes trace { to {stroke-dashoffset:-182} }
+    @keyframes glint { 0%,100% {opacity:.42} 46% {opacity:1} }
+    @keyframes drift { 50% {transform:translateX(-14px)} }
+    @media (max-width: 580px) {
+      .screen {transform:translate(-30px,-36px) scale(1.17)}
+      .flight {transform:translate(185px,32px) scale(.83)}
+      .prompt {transform:translate(-19px,-29px) scale(1.22)}
+      .entries {transform:translate(-19px,-57px) scale(1.22)}
+      .summary {font-size:25px}
+      .cache {display:none}
+    }
+    #still:target *, #still:target ~ g * {animation:none!important}
+    @media (prefers-reduced-motion: reduce) { * {animation:none!important} }
+  </style>
+
+  <g clip-path="url(#scene)">
+    <path fill="url(#sky)" d="M0 0h1040v428H0z"/>
+    <ellipse cx="910" cy="299" rx="445" ry="319" fill="url(#sunset)"/>
+    <circle cx="914" cy="306" r="80" fill="url(#sun)"/>
+    <g fill="#dee3ff">
+      <circle cx="36" cy="34" r="1.6"/><circle cx="154" cy="19" r="1"/><circle cx="303" cy="28" r="1.5"/>
+      <circle cx="402" cy="11" r="1"/><circle cx="537" cy="29" r="1.1"/><circle cx="669" cy="22" r="1.6"/>
+      <circle cx="690" cy="104" r="1.1"/><circle cx="738" cy="72" r="1.5"/><circle cx="809" cy="21" r="1"/>
+      <circle cx="847" cy="74" r="1.5"/><circle cx="975" cy="31" r="1.4"/><circle cx="1017" cy="125" r="1.8"/>
+      <circle cx="977" cy="172" r="1.3"/><circle cx="750" cy="175" r="1.4"/><circle cx="675" cy="254" r="1.8"/>
+      <circle cx="834" cy="258" r="1.5"/><circle cx="24" cy="223" r="1.5"/>
+    </g>
+    <g color="#fff9e3" class="spark">
+      <use xlink:href="#star" transform="translate(711 49) scale(.75)"/>
+      <use xlink:href="#star" transform="translate(981 143)"/>
+      <use xlink:href="#star" transform="translate(681 180) scale(.6)"/>
+      <use xlink:href="#star" transform="translate(856 230) scale(.74)"/>
+      <use xlink:href="#star" transform="translate(217 31) scale(.58)"/>
+    </g>
+    <g color="#d4dbff">
+      <use xlink:href="#star" transform="translate(795 91) scale(.6)"/>
+      <use xlink:href="#star" transform="translate(935 46) scale(.42)"/>
+      <use xlink:href="#star" transform="translate(24 124) scale(.7)"/>
+      <use xlink:href="#star" transform="translate(765 292) scale(.42)"/>
+    </g>
+    <g stroke="#b6cbff" stroke-linecap="round" opacity=".45">
+      <path d="M757 103l48 -23m-41 9 16 -8m208 123 44 -21m-54 33 28 -13M564 45l73 -35M40 181l-34 17"/>
+    </g>
+    <!-- 远、中、近三层云海 -->
+    <g class="mist">
+      <path fill="url(#far)" stroke="#ffe1be" stroke-width="2" d="M-20 256Q18 253 32 287Q71 282 77 324L551 376Q585 319 643 336Q670 314 704 333Q731 302 768 317Q800 291 836 306Q856 275 891 281Q906 244 948 250Q960 217 993 224Q1011 183 1085 198V453H-20Z"/>
+      <path d="M800 285h64m-13 -18h40m-13 28h43m-29 -10h18m-100 9h9" stroke="#ffe7bc" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+    </g>
+    <path fill="url(#mid)" stroke="#dda5de" stroke-width="2" d="M-5 293Q30 291 48 330Q76 326 102 360Q156 322 205 373Q247 350 307 381Q351 349 412 390Q454 365 482 389Q508 371 544 395Q581 348 639 375Q680 322 750 354Q791 325 837 350Q849 318 882 320Q890 283 939 286Q967 252 998 267Q1015 243 1067 258V458H-5Z"/>
+    <path fill="url(#near)" stroke="#9c84df" stroke-width="2" d="M-4 343Q42 319 74 372Q133 342 178 401Q217 373 264 413Q321 386 359 428Q395 389 445 402Q485 365 539 404Q564 391 598 409Q624 377 678 400Q695 365 755 380Q783 352 828 385Q855 371 893 387Q919 328 964 344Q982 296 1049 312V445H-4Z"/>
+    <path fill="#262f75" opacity=".68" d="M-10 385Q44 361 85 421Q135 391 175 437H814Q858 395 902 419Q932 372 984 392Q1005 362 1058 368V452H-10Z"/>
+    <!-- 纸飞机和虚线航迹 -->
+    <g class="flight">
+    <path class="trail" d="M589 331C681 376 815 295 769 251C733 217 682 265 724 281C762 296 807 243 801 191"
+      fill="none" stroke="#fff8e6" stroke-width="2.5" opacity=".93" stroke-linecap="round" stroke-dasharray="5 9"/>
+    <g class="plane">
+      <g fill="none" stroke="#eaffff" stroke-linecap="round" opacity=".63">
+        <path d="M742 197l37 -19m-76 27 63 -33m-30 50 13 -7" stroke-width="2.5"/>
+        <path d="M915 229l40 -28m-20 24 15 -10"/>
+      </g>
+      <path d="M699 131L977 62L791 158Z" fill="url(#wing)"/>
+      <path d="M699 131L977 62L736 134Z" fill="#fff" opacity=".7"/>
+      <path d="M791 158L977 62L810 223Z" fill="url(#fold)"/>
+      <path d="M810 223L821 171L977 62Z" fill="#454398"/>
+      <path d="M810 223L821 171L852 184Z" fill="#6865bf"/>
+      <path d="M821 171L977 62L916 212Z" fill="url(#sail)"/>
+      <path d="M821 171L977 62L838 170L916 212Z" fill="#ffc9a2" opacity=".62"/>
+      <path d="M916 212L977 62L902 205Z" fill="#fff" opacity=".62"/>
+      <path d="M792 158L977 62L821 171" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+    </g>
+
+    </g>
+    <!-- 终端首帧为完整结果，无动画时仍可阅读 -->
+    <g class="screen">
+    <rect x="42" y="46" width="610" height="336" rx="20" fill="url(#glass)" filter="url(#shadow)"/>
+    <path fill="#a8b4ff" opacity=".08" d="M42 99V66a20 20 0 0 1 20 -20h570a20 20 0 0 1 20 20v33Z"/>
+    <rect x="42" y="46" width="610" height="336" rx="20" fill="none" stroke="url(#rim)" stroke-width="1.4"/>
+    <path d="M43 99h608" stroke="#e4e6ff" stroke-opacity=".13"/>
+    <circle cx="73" cy="73" r="6" fill="#ff8c91"/><circle cx="94" cy="73" r="6" fill="#ffd18c"/><circle cx="115" cy="73" r="6" fill="#71dfbd"/>
+    <path d="M304 66h7l3 3h9v11h-19ZM305 71h17" stroke="#aebbe6" stroke-width="1.6" fill="none" stroke-linejoin="round"/>
+    <g class="mono">
+      <text x="334" y="79" font-size="17" fill="#c6ceed">~/site</text>
+      <g class="prompt">
+      <path d="M79 137l9 8-9 8" fill="none" stroke="#6ee7c4" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="108" y="153" font-size="22" font-weight="600" clip-path="url(#typing)" textLength="277" lengthAdjust="spacingAndGlyphs"><tspan fill="#93d8ff">cdn</tspan> deploy <tspan fill="#ffcd91">production</tspan></text>
+      <path class="cursor" d="M109 134h11v23h-11z" fill="#a4e6ff"/>
+      </g>
+      <g class="entries">
+      <g class="js">
+        <use xlink:href="#check" x="75" y="202"/>
+        <text x="108" y="209">dist/app.js<tspan x="319" class="arrow">→</tspan><tspan x="355" class="path">/app.js</tspan></text>
+      </g>
+      <g class="css">
+        <use xlink:href="#check" x="75" y="241"/>
+        <text x="108" y="248">dist/app.css<tspan x="319" class="arrow">→</tspan><tspan x="355" class="path">/app.css</tspan></text>
+      </g>
+      <g class="html">
+        <use xlink:href="#check" x="75" y="280"/>
+        <text x="108" y="287">dist/index.html<tspan x="319" class="arrow">→</tspan><tspan x="355" class="path">/index.html</tspan><tspan class="cache" fill="#f7c38d" font-size="18"> [no-cache]</tspan></text>
+      </g>
+      </g>
+      <text class="done summary" x="74" y="345" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-weight="500" font-size="20" fill="#77e5c9">上传完成，共 3 个文件</text>
+    </g>
+    </g>
+  </g>
+</svg>

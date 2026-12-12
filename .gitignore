@@ -4,8 +4,13 @@ dist/
 .idea
 
 cdn.config.js
+cdn.config.cjs
+cdn.config.mjs
+cdn.config.yaml
+cdn.config.yml
 yarn-debug.log*
 yarn-error.log*
 .DS_Store
 
 !templates/cdn.config.js
+!templates/cdn.config.yaml

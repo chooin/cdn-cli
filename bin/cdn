@@ -1,44 +1,8 @@
 #!/usr/bin/env node
 
-const { Command } = require('commander');
-const { yellow, red } = require('kleur');
-const path = require('path');
-const pkg = require('../package.json');
-
-const program = new Command();
-
-program.version(pkg.version);
-
-program
-  .name('init')
-  .description(yellow('初始化'))
-  .action(() => {
-    require('../lib/utils/file')
-      .canCopyFile(path.resolve('./cdn.config.js'))
-      .then(() => {
-        require('../lib/utils/file').copyFileSync(
-          path.resolve(__dirname, '../templates/cdn.config.js'),
-          path.resolve('./cdn.config.js'),
-        );
-      })
-      .catch(() => {
-        red('cdn.config.js 文件已存在');
-      });
+require('../lib/cli')
+  .run()
+  .catch((error) => {
+    console.error(error?.message || String(error));
+    process.exitCode = 1;
   });
-
-program
-  .command('deploy <environment>')
-  .description(yellow('上传资源'))
-  .action((environment) => {
-    require('../lib').deploy(environment);
-  });
-
-program.on('--help', () => {
-  console.log();
-  console.log('  例子:');
-  console.log();
-  console.log('    $ cdn init');
-  console.log('    $ cdn deploy development');
-});
-
-program.parse(process.argv);
