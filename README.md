@@ -5,7 +5,7 @@
 
 将构建产物上传到阿里云 OSS 或 S3 兼容对象存储，支持先发布 JS、CSS 等资源，再更新引用它们的 HTML。工具只上传文件，不删除远端对象，也不刷新 CDN 缓存。
 
-v7 要求 Node.js 20 或更高版本，建议使用 Node.js 22 或 24。安装包附带在 Node.js 20 上验证过的 `npm-shrinkwrap.json`。npm 12 起不再读取该文件。 [npm 12 发布说明](https://github.com/npm/cli/releases/tag/v12.0.0)
+v7 要求 Node.js 20 或更高版本，建议使用 Node.js 22 或 24。当前锁定的 AWS SDK 已在 Node.js 20 上验证。使用忽略 `npm-shrinkwrap.json` 的包管理器时，可能会装到要求更高 Node.js 版本的依赖。[npm 12 发布说明](https://github.com/npm/cli/releases/tag/v12.0.0)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/deploy.svg#still">
@@ -38,7 +38,6 @@ environments:
   staging:
     type: s3
     bucket: my-site-1250000000
-    region: ap-shanghai
     endpoint: https://cos.ap-shanghai.myqcloud.com
 ```
 
@@ -59,11 +58,21 @@ npx cdn-cli deploy production
 
 `environments` 按名称配置目标，名称对应 `deploy` 参数。CLI 只校验选中的环境，`type` 必填，选择 `aliyun` 或 `s3`。
 
-正式上传需要 `bucket`、`region`、`accessKeyId` 和 `secretAccessKey`。配置中的非空值优先，留空或省略时读取同名环境变量。可通过终端或 CI 密钥管理设置 `accessKeyId` 和 `secretAccessKey`。`domain` 可选，也可通过同名环境变量设置，仅用于显示资源地址。
+正式上传需要 `bucket`、`accessKeyId` 和 `secretAccessKey`。这三个字段和 `region` 优先读取配置，留空或省略时读取同名环境变量。建议通过终端或 CI 密钥管理提供密钥。`domain` 可选，也可通过同名环境变量设置，仅用于显示资源地址。
 
-- `aliyun` 通过 HTTPS 和 OSS V4 签名上传。`region` 填原生 OSS 地域 ID，例如 `oss-cn-hangzhou`。 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)
-- `s3` 使用 AWS SigV4。`endpoint` 省略时使用 AWS 对应地域的地址，接入兼容服务时填写其 S3 地址。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。端点使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。`forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
-- S3 默认允许覆盖。设置 `overwrite: false` 后，每次 PUT 都携带 `If-None-Match: *`。服务端拒绝时，发布报错且不会去掉条件重试。只有服务端执行条件写入才能阻止覆盖，忽略该请求头的服务仍可能覆盖。OSS 保留原生覆盖行为，`endpoint`、`forcePathStyle` 和 `overwrite` 仅适用于 S3。 [S3 PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)
+- **阿里云 OSS** 使用 HTTPS 和 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)。`region` 必填，例如 `oss-cn-hangzhou`。内网可填 `oss-cn-hangzhou-internal`，签名仍使用 `cn-hangzhou`。加速域名 `oss-accelerate` 不能代替桶的地域。
+- **S3** 使用 AWS SigV4，`region` 可省略。当配置和同名环境变量均未指定时，CLI 从标准 S3 端点推断 AWS、腾讯云 COS、七牛云和火山引擎 TOS 的地域。R2 使用 `auto`。未指定端点或无法识别时默认 `us-east-1`。其他地域的 AWS 桶或自建服务请显式填写 `region`。
+
+### S3 地址和上传选项
+
+以下选项仅适用于 `type: s3`。
+
+- `endpoint` 省略时使用 AWS 对应地域的地址。兼容服务需填写其 S3 地址，使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。指定自定义端点时也忽略宿主机的 FIPS 和双栈端点设置。
+- `forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
+- `requestTimeoutMs` 控制单次 PUT 的超时，默认 300000 毫秒（5 分钟）。连接超时为 10 秒，连接空闲超时为 60 秒。遇到超时、临时网络错误或 HTTP 408、429、500、502、503、504 时，CLI 会逐步延长等待时间，最多重试两次。每次重新读取文件并保留原有写入条件。
+- `overwrite` 默认允许更新同名对象。设置 `overwrite: false` 后，每次 [PUT](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 都带 `If-None-Match: *`。该选项依赖服务端支持条件写入，忽略该请求头的服务仍可能覆盖。
+
+**只新增模式下如何重复发布**　支持条件写入的端点遇到已有对象会返回 412，即使内容相同也会中止。部分成功后重跑可用新的 `to` 前缀。需要持续更新 `index.html` 等固定文件名时，请先确认允许覆盖，再移除 `overwrite: false`。CLI 不会自动跳过冲突或取消写入条件。
 
 JS 和 YAML 模板都带有 `aws`、`r2`、`minio` 和 `tos` 环境，统一使用 `type: s3`。构建后可直接预览。
 
@@ -74,7 +83,7 @@ npx cdn-cli deploy minio --dry-run
 npx cdn-cli deploy tos --dry-run
 ```
 
-正式发布前填写所选环境的 `bucket`，并提供该服务的 `accessKeyId` 和 `secretAccessKey`。按下表核对 `region` 和 `endpoint`。
+正式发布前填写所选环境的 `bucket`，提供该服务的 `accessKeyId` 和 `secretAccessKey`，并核对实际端点和签名地域。R2 的 `ACCOUNT_ID` 占位符须替换后才能上传。
 
 | S3 服务             | `region` 示例 | `endpoint` 示例                               | 填写要点                                                                                                                                                       |
 | ------------------- | ------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -117,13 +126,16 @@ npx cdn-cli deploy tos --dry-run
 | `dist/**/*.js` 或 `dist/**/*` | `static/dist/js/app.js` | `static/js/app.js` | `static/dist`     |
 | `./dist/js/*.js`              | `static/dist/js/app.js` | `static/app.js`    | `static/dist/js`  |
 
-## 更新运行依赖
+## 开发与更新依赖
 
-更新 `package.json` 的运行依赖时，用 `pnpm install` 同步 `pnpm-lock.yaml`。将新版 `package.json` 复制到临时目录并移除 `devDependencies` 和 `scripts`。在该目录用 Node.js 20 及其自带 npm 执行这两条命令。
+源码可用 `pnpm install --frozen-lockfile` 或 npm 9–11 的 `npm ci` 安装。更新依赖时，请保留开发依赖，用 npm 9–11 更新完整的 `npm-shrinkwrap.json`，然后同步 pnpm 锁文件。
 
 ```sh
-npm install --package-lock-only --engine-strict --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/
-npm shrinkwrap --ignore-scripts
+npm install --package-lock-only --engine-strict --ignore-scripts
+pnpm import
+pnpm install --frozen-lockfile
+npm test
+npm run test:package
 ```
 
-将生成的 `npm-shrinkwrap.json` 复制回项目根目录，核对发布版本、运行依赖及其完整性信息，并运行 `npm run test:package`。
+提交前核对两份锁文件。安装包验证在临时项目中检查模板、OSS 签名和本地 S3 请求，不使用真实云凭证。

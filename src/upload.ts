@@ -1,5 +1,19 @@
 import type { Put, UploadFile } from './types';
 
+function failureReason(cause: unknown): string {
+  if (cause && typeof cause === 'object') {
+    const { message, code, name } = cause as NodeJS.ErrnoException;
+    if (typeof message === 'string' && message.trim()) return message;
+    if (code) return code;
+    if (cause instanceof AggregateError && cause.errors[0] instanceof Error) {
+      const first = cause.errors[0] as NodeJS.ErrnoException;
+      return first.message || first.code || first.name;
+    }
+    return name || '未知错误';
+  }
+  return String(cause ?? '') || '未知错误';
+}
+
 export async function uploadFiles(
   files: UploadFile[],
   concurrency: number,
@@ -18,12 +32,8 @@ export async function uploadFiles(
         try {
           await put(file);
         } catch (cause) {
-          const message =
-            cause && typeof cause === 'object' && 'message' in cause
-              ? cause.message
-              : String(cause);
           failure ??= Object.assign(
-            new Error(`上传 ${file.to} 失败，${message}`),
+            new Error(`上传 ${file.to} 失败，${failureReason(cause)}`),
             { cause },
           );
         }

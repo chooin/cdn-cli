@@ -24,29 +24,28 @@ environments:
   testing:
     type: s3 # AWS S3 或 S3 兼容服务
     bucket: '' # 必填，存储桶名称
-    region: '' # 必填，存储桶所在地域，例如 us-east-1
+    # region: us-east-1 # 可选，按端点推断，未识别时用 us-east-1
     accessKeyId: '' # 必填，访问密钥 ID
     secretAccessKey: '' # 必填，与 accessKeyId 配对的访问密钥
     # endpoint: http://127.0.0.1:9000 # 可选，省略时使用 AWS S3 区域地址
     # forcePathStyle: true # 可选，自建服务需要路径式寻址时开启
     # overwrite: false # 可选，服务支持条件写入时阻止覆盖
+    # requestTimeoutMs: 300000 # 可选，每次 PUT 的超时毫秒数
   aws:
     type: s3
-    region: us-east-1 # 按 Amazon S3 桶所在地域填写
+    # region: ap-southeast-1 # 桶不在 us-east-1 时填写实际地域
     bucket: '' # 填写桶名
   r2:
     type: s3
-    region: auto
     endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com # 将 ACCOUNT_ID 替换为 Cloudflare 账户 ID
     bucket: '' # 填写 R2 桶名
   minio:
     type: s3
-    region: us-east-1 # 按 MinIO 部署填写地域
+    # region: us-east-1 # 可选，按 MinIO 部署填写地域
     endpoint: http://127.0.0.1:9000 # 按部署填写地址
     forcePathStyle: true
     bucket: '' # 填写桶名
   tos:
     type: s3
-    region: cn-beijing # 按 TOS 桶所在地域填写
     endpoint: https://tos-s3-cn-beijing.volces.com # 使用该地域的 S3 地址
     bucket: '' # 填写桶名

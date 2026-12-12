@@ -57,6 +57,19 @@ test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
     request.url,
     'https://example.oss-cn-shanghai.aliyuncs.com/static/index.html',
   );
+  const internal = await createUploader({
+    ...aliyun,
+    region: 'oss-cn-shanghai-internal',
+  });
+  await internal.put(file);
+  assert.equal(
+    request.url,
+    'https://example.oss-cn-shanghai-internal.aliyuncs.com/static/index.html',
+  );
+  assert.match(
+    request.headers.authorization,
+    /\/cn-shanghai\/oss\/aliyun_v4_request/,
+  );
 });
 
 test('OSS keeps the key, metadata and request errors', async (t) => {

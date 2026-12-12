@@ -8,9 +8,11 @@ export async function createUploader(storage: Storage): Promise<Uploader> {
 
   const { default: OSS } = await import('ali-oss');
   const { bucket, region, accessKeyId } = storage;
+  // 内网后缀只属于访问地址，OSS V4 的签名范围仍使用桶的实际地域。
   const client = new OSS({
     bucket,
-    region,
+    region: region.replace(/-internal$/, ''),
+    internal: region.endsWith('-internal'),
     accessKeyId,
     accessKeySecret: storage.secretAccessKey,
     authorizationV4: true,

@@ -7,6 +7,22 @@ const legacyCredentials = {
   secretKey: 'secretAccessKey',
 };
 
+// 只从已知服务的主机名提取签名地域，任意自建域名和路径都不参与猜测。
+function s3Region(host: string): string {
+  if (host.endsWith('.r2.cloudflarestorage.com')) return 'auto';
+  const regionalEndpoints = [
+    /^tos-s3-([a-z0-9-]+)\.i?volces\.(?:com|cn)$/,
+    /^cos\.([a-z0-9-]+)\.myqcloud\.com$/,
+    /^s3\.([a-z0-9-]+)\.qiniucs\.com$/,
+    /^s3[.-](?:dualstack\.)?([a-z0-9-]+-\d+)\.amazonaws\.com(?:\.cn)?$/,
+  ];
+  for (const pattern of regionalEndpoints) {
+    const match = host.match(pattern);
+    if (match) return match[1];
+  }
+  return 'us-east-1';
+}
+
 function storageTypeHint(type: unknown) {
   switch (type) {
     case 'qiniu':
@@ -37,12 +53,13 @@ export function resolveStorage(
     }
   }
 
-  const { endpoint, forcePathStyle, overwrite } = raw;
+  const { endpoint, forcePathStyle, overwrite, requestTimeoutMs } = raw;
   if (type === 'aliyun') {
     for (const [key, value] of Object.entries({
       endpoint,
       forcePathStyle,
       overwrite,
+      requestTimeoutMs,
     })) {
       if (value !== undefined) {
         throw new Error(`${prefix}.${key} 仅适用于 s3`);
@@ -66,13 +83,23 @@ export function resolveStorage(
   if (overwrite !== undefined && typeof overwrite !== 'boolean') {
     throw new Error(`${prefix}.overwrite 必须为布尔值`);
   }
-  if (preview) return;
   if (
-    endpoint &&
-    /(?:^|\.)account_id\.r2\.cloudflarestorage\.com\.?$/.test(
-      new URL(endpoint).hostname,
-    )
+    requestTimeoutMs !== undefined &&
+    (typeof requestTimeoutMs !== 'number' ||
+      !Number.isInteger(requestTimeoutMs) ||
+      requestTimeoutMs < 1 ||
+      requestTimeoutMs > 2_147_483_647)
   ) {
+    throw new Error(
+      `${prefix}.requestTimeoutMs 必须是 1 到 2147483647 之间的整数`,
+    );
+  }
+  if (raw.region != null && typeof raw.region !== 'string') {
+    throw new Error(`${prefix}.region 必须为字符串`);
+  }
+  if (preview) return;
+  const host = endpoint ? new URL(endpoint).hostname.replace(/\.$/, '') : '';
+  if (/(?:^|\.)account_id\.r2\.cloudflarestorage\.com$/.test(host)) {
     throw new Error(
       `${prefix}.endpoint 请将 ACCOUNT_ID 替换为 Cloudflare 账户 ID`,
     );
@@ -90,9 +117,17 @@ export function resolveStorage(
     return '';
   }
 
+  const configuredRegion = raw.region?.trim() || process.env.region?.trim();
+  const region = configuredRegion || (type === 's3' ? s3Region(host) : '');
+  if (!region) missing.push(`  ${prefix}.region（存储桶所在地域）`);
+  if (type === 'aliyun' && /^oss-accelerate(?:-|$)/.test(region)) {
+    throw new Error(
+      `${prefix}.region 请填写桶的实际地域，例如 oss-cn-hangzhou，不能使用加速域名`,
+    );
+  }
   const credentials = {
     bucket: required('bucket', '存储桶名称'),
-    region: required('region', '存储桶所在地域'),
+    region,
     accessKeyId: required('accessKeyId', '访问密钥 ID'),
     secretAccessKey: required('secretAccessKey', '与该 ID 配对的访问密钥'),
   };
@@ -108,5 +143,12 @@ export function resolveStorage(
   }
   if (type === 'aliyun') return { type, ...credentials };
 
-  return { type, ...credentials, endpoint, forcePathStyle, overwrite };
+  return {
+    type,
+    ...credentials,
+    endpoint,
+    forcePathStyle,
+    overwrite,
+    requestTimeoutMs,
+  };
 }

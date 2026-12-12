@@ -219,13 +219,14 @@ test('dry-run rejects malformed endpoints without exposing their contents', (t) 
 test('dry-run checks option types and rejects S3 options for OSS', (t) => {
   const { configure, run } = project(t);
   for (const [type, options] of [
-    ['s3', { forcePathStyle: 'true', overwrite: 'false' }],
+    ['s3', { forcePathStyle: 'true', overwrite: 'false', requestTimeoutMs: 0 }],
     [
       'aliyun',
       {
         endpoint: 'http://127.0.0.1:9000',
         forcePathStyle: false,
         overwrite: true,
+        requestTimeoutMs: 1500,
       },
     ],
   ]) {
@@ -425,10 +426,12 @@ environments:
 test('YAML diagnostics explain missing fields for the selected provider', (t) => {
   const { run } = project(t);
   assert.equal(run('init', '-f', 'yaml').status, 0);
-  const fields = ['bucket', 'region', 'accessKeyId', 'secretAccessKey'];
   for (const name of ['production', 'testing']) {
+    const fields = ['bucket', 'accessKeyId', 'secretAccessKey'];
     const result = run('deploy', name);
     assert.notEqual(result.status, 0);
+    if (name === 'production') fields.push('region');
+    else assert.doesNotMatch(result.stderr, /environments\.testing\.region/);
     assert.match(result.stderr, /同名环境变量/);
     for (const key of fields) {
       assert.ok(
@@ -456,6 +459,7 @@ environments:
     endpoint: http://127.0.0.1:9000
     forcePathStyle: true
     overwrite: false
+    requestTimeoutMs: 1500
 `,
   );
   const previous = process.cwd();
@@ -480,6 +484,7 @@ environments:
       endpoint: 'http://127.0.0.1:9000',
       forcePathStyle: true,
       overwrite: false,
+      requestTimeoutMs: 1500,
     });
   } finally {
     process.env = env;

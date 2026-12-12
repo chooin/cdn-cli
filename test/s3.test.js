@@ -6,6 +6,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { suite } = require('uvu');
 const { createUploader } = require('../lib/providers');
+const { uploadFiles } = require('../lib/upload');
 
 const test = suite('S3 uploader');
 const contents = Buffer.from('<h1>静态资源</h1>');
@@ -23,7 +24,8 @@ test.before(async (t) => {
 
 test.before.each(async (t) => {
   t.requests = [];
-  t.rejectPut = false;
+  t.statuses = [];
+  t.respond = undefined;
   t.server = createServer((request, response) => {
     const { headers, method, socket, url } = request;
     const chunks = [];
@@ -36,10 +38,29 @@ test.before.each(async (t) => {
         url,
         body: Buffer.concat(chunks),
       });
-      if (t.rejectPut) {
+      if (t.respond) return t.respond(response);
+      const status = t.statuses.shift();
+      if (status === 412) {
         response.writeHead(412, { 'Content-Type': 'application/xml' });
         response.end(
           '<Error><Code>PreconditionFailed</Code><Message>Object exists</Message></Error>',
+        );
+        return;
+      }
+      if (status === 'gateway') {
+        response.writeHead(503, { 'Content-Type': 'text/plain' });
+        response.end('Service Unavailable');
+        return;
+      }
+      if (status === 'stall') {
+        const timer = setTimeout(() => response.end(), 2000);
+        response.once('close', () => clearTimeout(timer));
+        return;
+      }
+      if (status) {
+        response.writeHead(status, { 'Content-Type': 'application/xml' });
+        response.end(
+          '<Error><Code>FixtureError</Code><Message>Fixture failure</Message></Error>',
         );
         return;
       }
@@ -102,6 +123,49 @@ test('allows overwrite by default', async (t) => {
   assert.equal(t.requests[0].headers['cache-control'], undefined);
 });
 
+test('sends large files to endpoints that do not support 100 Continue', async (t) => {
+  t.server.on('checkContinue', (request, response) => {
+    response.writeHead(417);
+    response.end();
+  });
+  const from = join(t.root, 'large.bin');
+  const data = Buffer.alloc(3 * 1024 * 1024, 42);
+  await writeFile(from, data);
+  const uploader = await createTestUploader(t);
+  await uploader.put({ ...t.file, from, to: 'large.bin' });
+  assert.deepEqual(t.requests[0].body, data);
+});
+
+test('the SDK does not queue uploads behind a second 50-socket limit', async (t) => {
+  const files = Array.from({ length: 51 }, (_, i) => ({
+    ...t.file,
+    to: String(i),
+  }));
+  const waiting = new Set();
+  let peak = 0;
+  const release = () => {
+    for (const response of waiting) response.end();
+    waiting.clear();
+  };
+  t.respond = (response) => {
+    waiting.add(response);
+    peak = Math.max(peak, waiting.size);
+    if (waiting.size === files.length) release();
+  };
+  const timer = setTimeout(() => {
+    t.respond = undefined;
+    release();
+  }, 3000);
+  try {
+    const uploader = await createTestUploader(t);
+    await uploadFiles(files, files.length, uploader.put);
+    assert.equal(peak, files.length);
+  } finally {
+    clearTimeout(timer);
+    release();
+  }
+});
+
 test('uploads an empty file with the fallback content type', async (t) => {
   const from = join(t.root, 'empty');
   await writeFile(from, '');
@@ -114,15 +178,55 @@ test('uploads an empty file with the fallback content type', async (t) => {
 });
 
 test('surfaces a 412 without retrying the upload', async (t) => {
-  t.rejectPut = true;
+  t.statuses = [412];
   const uploader = await createTestUploader(t, { overwrite: false });
   await assert.rejects(uploader.put(t.file), (error) => {
     assert.equal(error.name, 'PreconditionFailed');
-    assert.equal(error.message, 'Object exists');
+    assert.match(error.message, /已存在.*overwrite/);
     assert.equal(error.$metadata.httpStatusCode, 412);
     return true;
   });
   assert.equal(t.requests.length, 1);
+});
+
+test('retries a gateway 503 with a non-XML body, but stops on a conflict', async (t) => {
+  t.statuses = ['gateway', 412];
+  const uploader = await createTestUploader(t, { overwrite: false });
+  await assert.rejects(uploader.put(t.file), /已存在.*overwrite/);
+  assert.equal(t.requests.length, 2);
+  assert.ok(
+    t.requests.every(({ headers }) => headers['if-none-match'] === '*'),
+  );
+});
+
+test('reopens the stream after 503 and 429 without relaxing conditional writes', async (t) => {
+  t.statuses = [503, 429];
+  const uploader = await createTestUploader(t, { overwrite: false });
+  await uploader.put({ ...t.file, isNoCache: true });
+  assert.equal(t.requests.length, 3);
+  for (const { headers, body } of t.requests) {
+    assert.deepEqual(body, contents);
+    assert.equal(headers['if-none-match'], '*');
+    assert.equal(headers['cache-control'], 'no-cache');
+  }
+});
+
+test('stops after three transient failures and never retries a 403', async (t) => {
+  t.statuses = [503, 503, 503, 403];
+  const uploader = await createTestUploader(t);
+  await assert.rejects(uploader.put(t.file), /Fixture failure/);
+  assert.equal(t.requests.length, 3);
+  await assert.rejects(uploader.put(t.file), /Fixture failure/);
+  assert.equal(t.requests.length, 4);
+});
+
+test('aborts a stalled request and retries with a fresh body', async (t) => {
+  t.statuses = ['stall'];
+  const uploader = await createTestUploader(t, { requestTimeoutMs: 250 });
+  await uploader.put(t.file);
+  assert.equal(t.requests.length, 2);
+  assert.deepEqual(t.requests[1].body, contents);
+  assert.ok(t.requests[0].socket.destroyed);
 });
 
 test('rejects a file stream error without crashing the process', async (t) => {

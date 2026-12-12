@@ -7,6 +7,7 @@ const { createServer } = require('node:http');
 const { createRequire } = require('node:module');
 const os = require('node:os');
 const path = require('node:path');
+const { text } = require('node:stream/consumers');
 const { promisify } = require('node:util');
 
 const project = path.resolve(__dirname, '..');
@@ -54,6 +55,49 @@ function cdn(...args) {
   return execFileSync(process.execPath, cliArgs(...args), cliOptions);
 }
 
+async function verifyOss(requireInstalled) {
+  const OSS = requireInstalled('ali-oss');
+  const { createUploader } = requireInstalled('./lib/providers');
+  const { initOptions } = OSS;
+  let request;
+  // 使用安装包内的 SDK 签名，在传输前截获请求。
+  const urllib = {
+    async request(url, { headers, stream }) {
+      request = {
+        url,
+        headers,
+        body: await text(stream),
+      };
+      return { status: 200, res: { status: 200 } };
+    },
+  };
+  try {
+    OSS.initOptions = (options) => initOptions({ ...options, urllib });
+    const client = await createUploader({
+      type: 'aliyun',
+      region: 'oss-cn-shanghai',
+      bucket: 'test-bucket',
+      accessKeyId: 'test-key',
+      secretAccessKey: 'test-secret',
+    });
+    await client.put({
+      from: path.join(dir, 'dist/app.js'),
+      to: 'assets/app.js',
+    });
+  } finally {
+    OSS.initOptions = initOptions;
+  }
+  assert.equal(
+    request.url,
+    'https://test-bucket.oss-cn-shanghai.aliyuncs.com/assets/app.js',
+  );
+  assert.match(
+    request.headers.authorization,
+    /^OSS4-HMAC-SHA256 Credential=test-key\/\d{8}\/cn-shanghai\/oss\/aliyun_v4_request/,
+  );
+  assert.equal(request.body, 'console.log("test");\n');
+}
+
 async function verifyS3() {
   const requests = [];
   const server = createServer(async (request, response) => {
@@ -65,6 +109,11 @@ async function verifyS3() {
       authorization: request.headers.authorization,
       body: Buffer.concat(chunks).toString(),
     });
+    if (requests.length === 1) {
+      response.writeHead(503);
+      response.end('Service Unavailable');
+      return;
+    }
     response.end();
   });
   try {
@@ -75,7 +124,6 @@ async function verifyS3() {
         testing: {
           type: 's3',
           bucket: 'test-bucket',
-          region: 'us-east-1',
           accessKeyId: 'test-key',
           secretAccessKey: 'test-secret',
           endpoint: `http://127.0.0.1:${server.address().port}`,
@@ -87,21 +135,23 @@ async function verifyS3() {
       path.join(dir, 'cdn.config.js'),
       'module.exports = ' + JSON.stringify(config),
     );
-    const { stdout } = await execFileAsync(
+    const { stdout, stderr } = await execFileAsync(
       process.execPath,
       cliArgs('cdn', 'deploy', 'testing'),
       cliOptions,
     );
     assert.match(stdout, /上传完成，共 1 个文件/);
-    assert.equal(requests.length, 1);
-    const { method, url, authorization, body } = requests[0];
-    assert.equal(method, 'PUT');
-    assert.equal(url.split('?')[0], '/test-bucket/assets/app.js');
-    assert.match(
-      authorization,
-      /^AWS4-HMAC-SHA256 Credential=test-key\/\d{8}\/us-east-1\/s3\/aws4_request/,
-    );
-    assert.equal(body, 'console.log("test");\n');
+    assert.doesNotMatch(stderr, /non-retryable streaming request/);
+    assert.equal(requests.length, 2);
+    for (const { method, url, authorization, body } of requests) {
+      assert.equal(method, 'PUT');
+      assert.equal(url.split('?')[0], '/test-bucket/assets/app.js');
+      assert.match(
+        authorization,
+        /^AWS4-HMAC-SHA256 Credential=test-key\/\d{8}\/us-east-1\/s3\/aws4_request/,
+      );
+      assert.equal(body, 'console.log("test");\n');
+    }
   } finally {
     await new Promise((resolve) => {
       server.close(resolve);
@@ -137,6 +187,7 @@ async function main() {
   assert.equal(lock.version, pkg.version, 'shrinkwrap 的发布版本有误');
   assert.equal(lock.packages[''].version, pkg.version);
   assert.deepEqual(lock.packages[''].dependencies, pkg.dependencies);
+  assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies);
   const requireInstalled = createRequire(manifest);
   for (const name of ['ali-oss', '@aws-sdk/client-s3']) {
     assert.ok(Object.hasOwn(pkg.dependencies, name), `缺少运行依赖 ${name}`);
@@ -192,6 +243,7 @@ async function main() {
     fs.unlinkSync(config);
   }
 
+  await verifyOss(requireInstalled);
   await verifyS3();
   console.log('npm 安装包验证通过', pkg.version, process.version);
 }

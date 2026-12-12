@@ -30,6 +30,7 @@ export interface S3Storage extends StorageCredentials {
   endpoint?: string;
   forcePathStyle?: boolean;
   overwrite?: boolean;
+  requestTimeoutMs?: number;
 }
 
 export type Storage = (StorageCredentials & { type: 'aliyun' }) | S3Storage;

@@ -12,6 +12,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         node: ['20', '22', '24']
+        include:
+          - os: ubuntu-latest
+            node: '20.0.0'
     env:
       HUSKY: '0'
     steps:
@@ -20,10 +23,13 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - uses: pnpm/setup@v3
+        if: matrix.node != '20.0.0'
         with:
           version: '12.22.0'
           node-version-file: false
           require-lockfile: true
+      - if: matrix.node == '20.0.0'
+        run: npm ci --engine-strict --ignore-scripts --no-audit --no-fund
       - run: node -v
       - run: npm -v
       - run: npm test
