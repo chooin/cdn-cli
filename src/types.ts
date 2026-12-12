@@ -46,10 +46,12 @@ export type Target = Storage['type'];
 export interface DeployOptions {
   dryRun?: boolean;
   concurrency?: number;
+  retry?: number;
 }
 
 export interface Config {
   rules: Rule[];
   environments: Record<string, { type: Target; [key: string]: unknown }>;
   concurrency?: number;
+  retry?: number;
 }

@@ -1,9 +1,13 @@
+import { defaultRetry, retryUpload } from './retry';
 import type { Storage, Uploader } from './types';
 
 // 每次发布只加载和初始化目标 SDK，两个上传阶段复用同一个客户端。
-export async function createUploader(storage: Storage): Promise<Uploader> {
+export async function createUploader(
+  storage: Storage,
+  retry = defaultRetry,
+): Promise<Uploader> {
   if (storage.type === 's3') {
-    return (await import('./s3.js')).createS3Uploader(storage);
+    return (await import('./s3.js')).createS3Uploader(storage, retry);
   }
 
   const { default: OSS } = await import('ali-oss');
@@ -21,14 +25,20 @@ export async function createUploader(storage: Storage): Promise<Uploader> {
     secure: true,
   });
   return {
-    async put({ from, to, isNoCache }) {
-      const options = isNoCache
-        ? { headers: { 'Cache-Control': 'no-cache' } }
-        : {};
-      const result = await client.put(to, from, options);
-      const status = result?.res?.status;
-      if (status !== 200)
-        throw new Error(`阿里云 OSS 返回异常状态 ${status ?? '未知'}`);
+    put({ from, to, isNoCache }) {
+      return retryUpload(to, retry, async () => {
+        const options = isNoCache
+          ? { headers: { 'Cache-Control': 'no-cache' } }
+          : {};
+        const result = await client.put(to, from, options);
+        const status = result?.res?.status;
+        if (status !== 200) {
+          throw Object.assign(
+            new Error(`阿里云 OSS 返回异常状态 ${status ?? '未知'}`),
+            { status },
+          );
+        }
+      });
     },
   };
 }

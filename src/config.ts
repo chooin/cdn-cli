@@ -1,4 +1,5 @@
 import { readConfig } from './config-file';
+import { defaultRetry } from './retry';
 import { resolveStorage } from './storage';
 import type { DeployOptions, Rule } from './types';
 
@@ -54,6 +55,10 @@ export async function loadConfig(name: string, options: DeployOptions = {}) {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
     throw new Error('concurrency 必须是正整数');
   }
+  const retry = options.retry ?? config.retry ?? defaultRetry;
+  if (!Number.isSafeInteger(retry) || retry < 0) {
+    throw new Error('retry 必须是非负整数');
+  }
   const domain = raw.domain || process.env.domain || '';
   if (typeof domain !== 'string')
     throw new Error(`环境 ${name} 的 domain 必须是字符串`);
@@ -63,5 +68,6 @@ export async function loadConfig(name: string, options: DeployOptions = {}) {
     storage: resolveStorage(name, raw, options.dryRun ?? false),
     domain: domain.replace(/\/+$/, ''),
     concurrency,
+    retry,
   };
 }

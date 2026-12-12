@@ -1,5 +1,6 @@
 module.exports = {
   concurrency: 10,
+  retry: 2, // 每个文件的最大重试次数，设为 0 关闭重试
   // 必填，至少一条上传规则。
   rules: [
     {

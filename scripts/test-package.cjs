@@ -125,6 +125,7 @@ async function verifyS3() {
   try {
     await once(server.listen(0, '127.0.0.1'), 'listening');
     const config = {
+      retry: 0,
       rules: [{ from: 'dist/app.js', to: 'assets' }],
       environments: {
         testing: {
@@ -143,10 +144,11 @@ async function verifyS3() {
     );
     const { stdout, stderr } = await execFileAsync(
       process.execPath,
-      cliArgs('cdn', 'deploy', 'testing'),
+      cliArgs('cdn', 'deploy', 'testing', '--retry', '1'),
       cliOptions,
     );
     assert.match(stdout, /上传完成，共 1 个文件/);
+    assert.match(stderr, /assets\/app\.js.*503.*重试 1\/1/);
     assert.doesNotMatch(stderr, /non-retryable streaming request/);
     assert.equal(requests.length, 2);
     for (const { method, url, authorization, body } of requests) {

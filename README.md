@@ -64,7 +64,15 @@ npx cdn-cli deploy production
 
 `deploy` 后的名称对应 `environments` 中的一个环境。切换目标时，用 `npx cdn-cli deploy testing --dry-run` 先核对路径。预览不会验证存储桶是否存在或密钥是否有写入权限。
 
-**默认允许覆盖同名对象。** cdn-cli 不会删除桶中的其他文件，也不会刷新 CDN 缓存。上传失败时，CLI 停止安排新任务，等待进行中的请求结束后以非零状态退出。已上传的文件不会回滚。
+**默认允许覆盖同名对象。** cdn-cli 不会删除桶中的其他文件，也不会刷新 CDN 缓存。
+
+### 上传重试（7.1.0 起）
+
+OSS 和 S3 遇到超时、临时网络错误或 HTTP 408、429、500、502、503、504 时，默认只对失败的文件重试 **2 次**（含首次共 3 次）。每次重试都会重新读取文件，保留缓存设置和写入条件。HTTP 403、412 等错误不会重试。
+
+在配置文件顶层设置 `retry: 3`，或用 `npx cdn-cli deploy production --retry 3` 覆盖本次发布的重试次数。设为 `0` 可关闭重试。
+
+遇到不可重试的错误或重试耗尽时，CLI 停止安排新任务，等待进行中的上传结束后以非零状态退出。已上传的文件不会回滚。
 
 ## 上传规则
 
@@ -131,12 +139,11 @@ npx cdn-cli deploy production
 如果收到 **HTTP 412**，说明目标对象已存在。即使内容相同，本次上传也会中止。重试时可换用新的 `to` 前缀。若要持续更新 `index.html`，需允许覆盖。
 
 <details>
-<summary>S3 寻址、超时与重试</summary>
+<summary>S3 寻址与超时</summary>
 
 - `endpoint` 支持 HTTP 和 HTTPS，不能包含凭证、查询参数或片段。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。自定义端点还会忽略宿主机的 FIPS 和双栈设置。
 - `forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
 - `requestTimeoutMs` 控制单次 PUT 的超时，默认 300000 毫秒（5 分钟）。连接超时为 10 秒，连接空闲超时为 60 秒。
-- 超时、临时网络错误或 HTTP 408、429、500、502、503、504 会触发最多两次重试。每次重试都会重新读取文件，并保留原有写入条件。
 
 </details>
 
@@ -160,7 +167,7 @@ npm pack
 将生成的 `.tgz` 文件复制到应用根目录，在该目录按实际文件名安装。
 
 ```sh
-npm install --save-dev ./cdn-cli-7.0.0.tgz
+npm install --save-dev ./cdn-cli-7.1.0.tgz
 npx cdn-cli --version
 ```
 
