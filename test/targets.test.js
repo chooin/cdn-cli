@@ -71,13 +71,15 @@ test('signs requests with the host, path and region for each target', async () =
   const environment = process.env;
   const requests = [];
   try {
-    // Skip host AWS profiles and environment defaults so no metadata lookup can run.
+    // Isolate host AWS settings and add endpoint overrides to exercise routing.
     process.env = Object.fromEntries(
       Object.entries(environment).filter(([name]) => !/^AWS_/i.test(name)),
     );
     process.env.AWS_CONFIG_FILE = devNull;
     process.env.AWS_SHARED_CREDENTIALS_FILE = devNull;
     process.env.AWS_EC2_METADATA_DISABLED = 'true';
+    process.env.AWS_ENDPOINT_URL_S3 = 'http://127.0.0.2:9010';
+    process.env.AWS_ENDPOINT_URL = 'http://127.0.0.3:9011';
     S3Client.prototype.send = function (...args) {
       this.config.requestHandler.handle = async (request) => {
         requests.push(request);

@@ -17,6 +17,7 @@ export function createS3Uploader(storage: S3Storage): Uploader {
   const client = new S3Client({
     region,
     endpoint,
+    ignoreConfiguredEndpointUrls: true,
     forcePathStyle,
     credentials: { accessKeyId, secretAccessKey },
     requestChecksumCalculation: 'WHEN_REQUIRED',

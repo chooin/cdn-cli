@@ -62,7 +62,7 @@ npx cdn-cli deploy production
 正式上传需要 `bucket`、`region`、`accessKeyId` 和 `secretAccessKey`。配置中的非空值优先，留空或省略时读取同名环境变量。可通过终端或 CI 密钥管理设置 `accessKeyId` 和 `secretAccessKey`。`domain` 可选，也可通过同名环境变量设置，仅用于显示资源地址。
 
 - `aliyun` 通过 HTTPS 和 OSS V4 签名上传。`region` 填原生 OSS 地域 ID，例如 `oss-cn-hangzhou`。 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)
-- `s3` 使用 AWS SigV4。`endpoint` 省略时使用 AWS 对应地域的地址，接入兼容服务时填写其 S3 地址。端点使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。`forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
+- `s3` 使用 AWS SigV4。`endpoint` 省略时使用 AWS 对应地域的地址，接入兼容服务时填写其 S3 地址。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。端点使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。`forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
 - S3 默认允许覆盖。设置 `overwrite: false` 后，每次 PUT 都携带 `If-None-Match: *`。服务端拒绝时，发布报错且不会去掉条件重试。只有服务端执行条件写入才能阻止覆盖，忽略该请求头的服务仍可能覆盖。OSS 保留原生覆盖行为，`endpoint`、`forcePathStyle` 和 `overwrite` 仅适用于 S3。 [S3 PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)
 
 JS 和 YAML 模板都带有 `aws`、`r2`、`minio` 和 `tos` 环境，统一使用 `type: s3`。构建后可直接预览。
