@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const bin = path.resolve(__dirname, '../bin/cdn');
-const data = path.resolve(__dirname, '../example/data');
+const site = path.join(__dirname, 'fixtures/site');
 const rule = {
   from: 'dist',
   to: '.',
@@ -21,19 +21,7 @@ test.after.each(({ cwd }) => fs.rmSync(cwd, { recursive: true }));
 function project(t) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'cdn-cli-'));
   t.cwd = cwd;
-  for (const subdir of ['', 'abc']) {
-    const dir = path.join(cwd, 'dist', subdir);
-    fs.mkdirSync(dir);
-    for (const item of fs.readdirSync(path.join(data, subdir), {
-      withFileTypes: true,
-    })) {
-      if (item.isFile())
-        fs.copyFileSync(
-          path.join(data, subdir, item.name),
-          path.join(dir, item.name),
-        );
-    }
-  }
+  fs.cpSync(site, path.join(cwd, 'dist'), { recursive: true });
   const config = path.join(cwd, 'cdn.config.js');
   function configure(options = {}) {
     const value = {

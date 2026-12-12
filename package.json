@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && uvu test",
+    "test": "npm run build && uvu test --ignore \"^fixtures$\"",
     "test:package": "node scripts/test-package.cjs",
     "prepack": "npm run build",
     "prepare": "husky install"
