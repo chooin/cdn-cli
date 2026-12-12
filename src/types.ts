@@ -16,6 +16,19 @@ export interface UploadFile {
 
 export type Put = (file: UploadFile) => Promise<void>;
 
+export type Uploader = { put: Put; close?(): void };
+
+export interface S3Storage {
+  type: 's3';
+  bucket: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  endpoint?: string;
+  forcePathStyle?: boolean;
+  overwrite?: boolean;
+}
+
 export type Storage =
   | {
       type: 'aliyun';
