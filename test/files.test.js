@@ -143,6 +143,27 @@ test('dot directories, parent paths, and absolute sources all apply the same rul
   }
 });
 
+test('absolute directories and globs preserve project-relative filters', async () => {
+  write('dist/index.html', 'dist/assets/app.js', 'dist/assets/debug.map');
+  for (const from of [path.resolve('dist'), path.resolve('dist', '**/*')]) {
+    const files = await scanFiles([
+      {
+        from,
+        to: 'static',
+        ignore: ['dist/**/*.map'],
+        lastUpload: ['dist/index.html'],
+      },
+    ]);
+    assert.deepEqual(keys(files), [
+      'static/assets/app.js',
+      'static/index.html',
+    ]);
+    assert.ok(
+      files.find((file) => file.isLastUpload)?.to === 'static/index.html',
+    );
+  }
+});
+
 test('filter patterns accept working-directory, source-relative and absolute paths', async () => {
   write('dist/index.html', 'dist/nested/a.map', 'dist/nested/app.js');
   for (const base of ['./dist/', 'dist/', '', path.resolve('dist') + '/']) {
