@@ -5,7 +5,7 @@ const { createServer } = require('node:http');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { suite } = require('uvu');
-const { createS3Uploader } = require('../lib/s3');
+const { createUploader } = require('../lib/providers');
 
 const test = suite('S3 uploader');
 const contents = Buffer.from('<h1>静态资源</h1>');
@@ -61,8 +61,8 @@ test.after.each(async (t) => {
 
 test.after((t) => rm(t.root, { recursive: true, force: true }));
 
-function createUploader(t, options = {}) {
-  t.uploader = createS3Uploader({
+async function createTestUploader(t, options = {}) {
+  t.uploader = await createUploader({
     type: 's3',
     bucket: 'example',
     region: 'us-east-1',
@@ -76,7 +76,7 @@ function createUploader(t, options = {}) {
 }
 
 test('sends a signed conditional PUT with the path-style key and file metadata', async (t) => {
-  const uploader = createUploader(t, { overwrite: false });
+  const uploader = await createTestUploader(t, { overwrite: false });
   await uploader.put({ ...t.file, isNoCache: true });
   assert.equal(t.requests.length, 1);
   const { method, url, headers, body } = t.requests[0];
@@ -96,7 +96,8 @@ test('sends a signed conditional PUT with the path-style key and file metadata',
 });
 
 test('allows overwrite by default', async (t) => {
-  await createUploader(t).put(t.file);
+  const uploader = await createTestUploader(t);
+  await uploader.put(t.file);
   assert.equal(t.requests[0].headers['if-none-match'], undefined);
   assert.equal(t.requests[0].headers['cache-control'], undefined);
 });
@@ -104,7 +105,8 @@ test('allows overwrite by default', async (t) => {
 test('uploads an empty file with the fallback content type', async (t) => {
   const from = join(t.root, 'empty');
   await writeFile(from, '');
-  await createUploader(t).put({ ...t.file, from });
+  const uploader = await createTestUploader(t);
+  await uploader.put({ ...t.file, from });
   const { headers, body } = t.requests[0];
   assert.equal(headers['content-length'], '0');
   assert.equal(headers['content-type'], 'application/octet-stream');
@@ -113,7 +115,7 @@ test('uploads an empty file with the fallback content type', async (t) => {
 
 test('surfaces a 412 without retrying the upload', async (t) => {
   t.rejectPut = true;
-  const uploader = createUploader(t, { overwrite: false });
+  const uploader = await createTestUploader(t, { overwrite: false });
   await assert.rejects(uploader.put(t.file), (error) => {
     assert.equal(error.name, 'PreconditionFailed');
     assert.equal(error.message, 'Object exists');
@@ -124,7 +126,7 @@ test('surfaces a 412 without retrying the upload', async (t) => {
 });
 
 test('rejects a file stream error without crashing the process', async (t) => {
-  const uploader = createUploader(t);
+  const uploader = await createTestUploader(t);
   await assert.rejects(uploader.put({ ...t.file, from: t.root }), {
     code: 'EISDIR',
   });
@@ -132,7 +134,7 @@ test('rejects a file stream error without crashing the process', async (t) => {
 });
 
 test('closes the keep-alive connection when the uploader is closed', async (t) => {
-  const uploader = createUploader(t);
+  const uploader = await createTestUploader(t);
   await uploader.put(t.file);
   const { socket } = t.requests[0];
   assert.equal(socket.destroyed, false);

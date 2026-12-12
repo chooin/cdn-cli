@@ -1,7 +1,7 @@
 {
   "name": "cdn-cli",
-  "version": "6.0.0",
-  "description": "将静态资源发布到阿里云 OSS、腾讯云 COS 或七牛云 Kodo",
+  "version": "7.0.0",
+  "description": "将静态资源发布到阿里云 OSS 或 S3 兼容对象存储",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/chooin/cdn-cli.git"
@@ -32,12 +32,10 @@
     "@aws-sdk/client-s3": "^3.1189.0",
     "ali-oss": "^6.23.0",
     "commander": "^10.0.0",
-    "cos-nodejs-sdk-v5": "^3.0.0",
     "glob": "^9.3.1",
     "kleur": "^4.1.4",
     "mime-types": "^3.0.2",
     "minimatch": "^7.4.9",
-    "qiniu": "^7.4.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

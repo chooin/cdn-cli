@@ -7,24 +7,28 @@ import { uploadFiles } from './upload';
 import type { DeployOptions } from './types';
 
 export async function deploy(name: string, options: DeployOptions = {}) {
-  const { filename, rules, domain, target, storage, concurrency } =
-    await loadConfig(name, options);
+  const { filename, rules, domain, storage, concurrency } = await loadConfig(
+    name,
+    options,
+  );
   const files = await scanFiles(rules, filename, (message) =>
     console.warn(yellow(message)),
   );
-  const put = storage && (await createUploader(storage));
-  const status = put ? green('✓') : cyan('[预览]');
+  const uploader = storage && (await createUploader(storage));
+  const status = uploader ? green('✓') : cyan('[预览]');
 
-  await uploadFiles(files, concurrency, async (file) => {
-    if (put) await put(file);
-    const from = path
-      .relative(process.cwd(), file.from)
-      .split(path.sep)
-      .join('/');
-    const cache = file.isNoCache
-      ? yellow(target === 'qiniu' ? ' [未设置缓存头]' : ' [no-cache]')
-      : '';
-    console.log(`${status} ${from} ${dim('→')} ${domain}/${file.to}${cache}`);
-  });
-  console.log(`${put ? '上传' : '预览'}完成，共 ${files.length} 个文件`);
+  try {
+    await uploadFiles(files, concurrency, async (file) => {
+      await uploader?.put(file);
+      const from = path
+        .relative(process.cwd(), file.from)
+        .split(path.sep)
+        .join('/');
+      const cache = file.isNoCache ? yellow(' [no-cache]') : '';
+      console.log(`${status} ${from} ${dim('→')} ${domain}/${file.to}${cache}`);
+    });
+  } finally {
+    uploader?.close?.();
+  }
+  console.log(`${uploader ? '上传' : '预览'}完成，共 ${files.length} 个文件`);
 }

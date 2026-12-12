@@ -12,6 +12,7 @@ module.exports = {
     },
   ],
   // 必填，环境名对应 deploy 后的参数。每个环境都要指定 type。
+  // 用 cdn deploy <环境名> --dry-run 预览。domain 可选，仅用于显示资源地址。
   // 正式上传时，其他必填项留空或省略会读取同名环境变量。密钥建议从环境变量传入。
   environments: {
     production: {
@@ -19,22 +20,17 @@ module.exports = {
       bucket: '', // 必填，OSS 存储桶名称
       region: '', // 必填，桶所在地域，例如 oss-cn-hangzhou
       accessKeyId: '', // 必填，阿里云访问密钥 ID
-      accessKeySecret: '', // 必填，与 accessKeyId 配对的访问密钥
+      secretAccessKey: '', // 必填，与 accessKeyId 配对的访问密钥
     },
     testing: {
-      type: 'qiniu',
-      overwrite: false, // 同名文件默认只新增。需要更新 index.html 时设为 true
-      bucket: '', // 必填，七牛云存储空间名称
-      accessKey: '', // 必填，标识账户的 AccessKey
-      secretKey: '', // 必填，用于签发上传凭证的 SecretKey
+      type: 's3',
+      bucket: '', // 必填，S3 存储桶名称
+      region: '', // 必填，桶所在地域，例如 us-east-1
+      accessKeyId: '', // 必填，访问密钥 ID
+      secretAccessKey: '', // 必填，与 accessKeyId 配对的访问密钥
+      // endpoint: 'http://127.0.0.1:9000', // 可选，省略时使用 AWS S3 区域地址
+      // forcePathStyle: true, // 可选，自建服务需要路径式寻址时开启
+      // overwrite: false, // 可选，服务支持条件写入时阻止覆盖
     },
-    development: {
-      type: 'tencent',
-      bucket: '', // 必填，含 APPID 的完整桶名，例如 my-site-1250000000
-      region: '', // 必填，桶所在地域，例如 ap-shanghai
-      secretId: '', // 必填，腾讯云 API 密钥 ID
-      secretKey: '', // 必填，与 secretId 配对的 API 密钥
-    },
-    debug: { type: 'debug', domain: 'https://example.com' },
   },
 };

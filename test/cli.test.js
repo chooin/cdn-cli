@@ -39,7 +39,7 @@ function project(t) {
     const value = {
       rules: [rule],
       environments: {
-        demo: { type: 'debug', domain: 'https://example.test/' },
+        demo: { type: 'aliyun', domain: 'https://example.test/' },
       },
       ...options,
     };
@@ -58,9 +58,7 @@ function project(t) {
         region: '',
         accessKeyId: '',
         accessKeySecret: '',
-        secretId: '',
-        accessKey: '',
-        secretKey: '',
+        secretAccessKey: '',
       },
     });
     assert.ifError(result.error);
@@ -76,6 +74,11 @@ test('only init creates the config and never overwrites it', (t) => {
   assert.equal(fs.existsSync(config), false);
   assert.equal(run('init').status, 0);
   assert.ok(require(config).rules.length > 0);
+  for (const name of ['production', 'testing']) {
+    const preview = run('deploy', name, '--dry-run');
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(preview.stdout, /index\.html.*no-cache/);
+  }
   fs.writeFileSync(config, 'custom');
   const again = run('init');
   assert.notEqual(again.status, 0);
@@ -85,8 +88,8 @@ test('only init creates the config and never overwrites it', (t) => {
 
 test('invalid deployments fail with actionable errors on stderr', (t) => {
   const { configure, run } = project(t);
-  function check(message) {
-    const result = run('deploy', 'demo');
+  function check(message, ...options) {
+    const result = run('deploy', 'demo', ...options);
     assert.notEqual(result.status, 0, result.stdout);
     assert.match(result.stderr, message);
   }
@@ -94,23 +97,29 @@ test('invalid deployments fail with actionable errors on stderr', (t) => {
   configure({ environments: {} });
   check(/demo/);
   configure({ environments: { demo: { type: 'unknown' } } });
-  check(/unknown/);
+  check(/demo\.type.*aliyun.*s3/);
   configure({ environments: { demo: { type: 'aliyun' } } });
   check(/bucket/);
   configure({ rules: [{ from: 'dist' }] });
-  check(/to/);
+  check(/to/, '--dry-run');
   configure({ rules: [{ from: 'missing', to: '.' }] });
-  check(/missing/);
+  check(/missing/, '--dry-run');
   configure({ concurrency: 0 });
-  check(/concurrency/);
-  assert.equal(run('deploy', 'demo', '--concurrency', '2').status, 0);
-  assert.notEqual(run('deploy', 'demo', '--concurrency', '1.5').status, 0);
+  check(/concurrency/, '--dry-run');
+  assert.equal(
+    run('deploy', 'demo', '--dry-run', '--concurrency', '2').status,
+    0,
+  );
+  assert.notEqual(
+    run('deploy', 'demo', '--dry-run', '--concurrency', '1.5').status,
+    0,
+  );
 });
 
-test('debug preserves subdirectories, ignore, noCache and lastUpload', (t) => {
+test('dry-run preserves subdirectories, ignore, noCache and lastUpload', (t) => {
   const { configure, run } = project(t);
   configure();
-  const { status, stdout, stderr } = run('deploy', 'demo');
+  const { status, stdout, stderr } = run('deploy', 'demo', '--dry-run');
   assert.equal(status, 0, stderr);
   const files = stdout.split('\n').filter((line) => line.includes('https://'));
   assert.equal(files.length, 3);
@@ -126,15 +135,107 @@ test('debug preserves subdirectories, ignore, noCache and lastUpload', (t) => {
 test('dry-run previews a cloud environment without credentials or uploads', (t) => {
   const { configure, run } = project(t);
   configure({
-    environments: { demo: { type: 'qiniu', domain: 'https://example.test' } },
+    environments: {
+      demo: {
+        type: 's3',
+        domain: 'https://example.test',
+        endpoint: 'https://example.test:9000/storage',
+      },
+      untouched: { type: 'qiniu', secretKey: 'unused' },
+    },
     rules: [{ from: 'dist/**/*', to: '/static/', noCache: ['**/*.html'] }],
   });
   const { status, stdout, stderr } = run('deploy', 'demo', '--dry-run');
   assert.equal(status, 0, stderr);
   assert.match(stdout, /预览/);
-  assert.match(stdout, /index\.html.*未设置缓存头/);
+  assert.match(stdout, /index\.html.*no-cache/);
   assert.match(stdout, /https:\/\/example\.test\/static\/abc\/test\.web\.js/);
   assert.doesNotMatch(stdout, /成功/);
+});
+
+test('legacy providers point to S3 and debug points to dry-run', (t) => {
+  const { configure, run } = project(t);
+  for (const [type, hint] of [
+    ['qiniu', /S3 空间名.*region.*endpoint.*默认允许覆盖/],
+    ['tencent', /COS.*S3.*endpoint/],
+  ]) {
+    configure({ environments: { demo: { type } } });
+    const result = run('deploy', 'demo', '--dry-run');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /s3/);
+    assert.match(result.stderr, hint);
+  }
+  configure({ environments: { demo: { type: 'debug' } } });
+  const result = run('deploy', 'demo', '--dry-run');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /--dry-run/);
+});
+
+test('legacy credential fields report replacements without exposing values', (t) => {
+  const { configure, run } = project(t);
+  for (const [old, replacement] of Object.entries({
+    accessKeySecret: 'secretAccessKey',
+    secretKey: 'secretAccessKey',
+    accessKey: 'accessKeyId',
+    secretId: 'accessKeyId',
+  })) {
+    configure({
+      environments: { demo: { type: 'aliyun', [old]: 'keep-this-private' } },
+    });
+    const result = run('deploy', 'demo', '--dry-run');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp(`\\b${old}\\b`));
+    if (replacement === 'secretAccessKey') {
+      assert.match(result.stderr, /secretAccessKey/);
+    } else {
+      assert.match(result.stderr, /accessKeyId/);
+    }
+    assert.doesNotMatch(result.stdout + result.stderr, /keep-this-private/);
+  }
+});
+
+test('dry-run rejects malformed endpoints without exposing their contents', (t) => {
+  const { configure, run } = project(t);
+  for (const endpoint of [
+    'ftp://example.test',
+    '/relative',
+    'http://',
+    'http:///path',
+    'https://user:keep-this-private@example.test',
+    'https://@example.test',
+    'https://example.test?password=keep-this-private',
+    'https://example.test?',
+    'https://example.test#fragment',
+    '',
+  ]) {
+    configure({ environments: { demo: { type: 's3', endpoint } } });
+    const result = run('deploy', 'demo', '--dry-run');
+    assert.notEqual(result.status, 0, endpoint);
+    assert.match(result.stderr, /endpoint/);
+    assert.doesNotMatch(result.stdout + result.stderr, /keep-this-private/);
+  }
+});
+
+test('dry-run checks option types and rejects S3 options for OSS', (t) => {
+  const { configure, run } = project(t);
+  for (const [type, options] of [
+    ['s3', { forcePathStyle: 'true', overwrite: 'false' }],
+    [
+      'aliyun',
+      {
+        endpoint: 'http://127.0.0.1:9000',
+        forcePathStyle: false,
+        overwrite: true,
+      },
+    ],
+  ]) {
+    for (const [field, value] of Object.entries(options)) {
+      configure({ environments: { demo: { type, [field]: value } } });
+      const result = run('deploy', 'demo', '--dry-run');
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, new RegExp(field));
+    }
+  }
 });
 
 test('explicit paths containing glob characters match literal files', (t) => {
@@ -148,7 +249,7 @@ test('explicit paths containing glob characters match literal files', (t) => {
       { from: 'dist', to: 'other', ignore: ['dist/[blog]'] },
     ],
   });
-  const { status, stdout, stderr } = run('deploy', 'demo');
+  const { status, stdout, stderr } = run('deploy', 'demo', '--dry-run');
   assert.equal(status, 0, stderr);
   assert.ok(stdout.includes('/single/[id].html'));
   assert.match(stdout, /\/nested\/\[id\]\.html.*no-cache/);
@@ -159,19 +260,27 @@ test('repeated deploys keep config intact, respect environment overrides and loa
   const { configure, config, cwd } = project(t);
   configure({
     environments: {
-      test: { type: 'debug' },
+      test: { type: 's3' },
+      incomplete: { type: 'aliyun' },
       production: {
         type: 'aliyun',
         region: 'oss-cn-hangzhou',
         bucket: '',
         accessKeyId: 'test-id',
-        accessKeySecret: 'test-secret',
+        secretAccessKey: 'test-secret',
       },
     },
   });
   const oldCwd = process.cwd();
-  const previousBucket = process.env.bucket;
-  process.env.bucket = 'demo-bucket';
+  const env = process.env;
+  process.env = {
+    ...env,
+    bucket: 'demo-bucket',
+    region: 'oss-cn-beijing',
+    accessKeyId: 'env-id',
+    accessKeySecret: 'legacy-env-key',
+    secretAccessKey: '',
+  };
   const log = console.log;
   let restore;
   process.chdir(cwd);
@@ -182,14 +291,26 @@ test('repeated deploys keep config intact, respect environment overrides and loa
     console.log = () => {};
     const defaults = await loadConfig('production');
     assert.equal(defaults.concurrency, 10);
-    assert.equal(defaults.storage.bucket, 'demo-bucket');
-    assert.equal((await loadConfig('test', { concurrency: 4 })).concurrency, 4);
-    await deploy('test');
+    assert.deepEqual(defaults.storage, {
+      type: 'aliyun',
+      bucket: 'demo-bucket',
+      region: 'oss-cn-hangzhou',
+      accessKeyId: 'test-id',
+      secretAccessKey: 'test-secret',
+    });
+    assert.equal(
+      (await loadConfig('test', { dryRun: true, concurrency: 4 })).concurrency,
+      4,
+    );
+    await deploy('test', { dryRun: true });
     await deploy('production', { dryRun: true });
     const loaded = (sdk) => Boolean(require.cache[require.resolve(sdk)]);
-    assert.ok(
-      !loaded('ali-oss') && !loaded('qiniu') && !loaded('cos-nodejs-sdk-v5'),
-    );
+    assert.ok(!loaded('ali-oss') && !loaded('@aws-sdk/client-s3'));
+    await assert.rejects(deploy('incomplete'), (error) => {
+      assert.match(error.message, /accessKeySecret.*secretAccessKey/);
+      assert.doesNotMatch(error.message, /legacy-env-key/);
+      return true;
+    });
 
     const Oss = require('ali-oss');
     const clients = new Set();
@@ -207,7 +328,7 @@ test('repeated deploys keep config intact, respect environment overrides and loa
     assert.equal(clients.size, 1);
     assert.equal(keys.length, 3);
     assert.equal(keys[keys.length - 1], 'index.html');
-    assert.ok(!loaded('qiniu') && !loaded('cos-nodejs-sdk-v5'));
+    assert.ok(!loaded('@aws-sdk/client-s3'));
     Oss.prototype.put = async () => {
       throw new Error('test-error');
     };
@@ -217,8 +338,7 @@ test('repeated deploys keep config intact, respect environment overrides and loa
     restore?.();
     console.log = log;
     process.chdir(oldCwd);
-    if (previousBucket === undefined) delete process.env.bucket;
-    else process.env.bucket = previousBucket;
+    process.env = env;
   }
 });
 
@@ -237,13 +357,13 @@ test('ES module default exports work and ambiguous config fails before upload', 
   const { cwd, run, configure } = project(t);
   fs.writeFileSync(
     path.join(cwd, 'cdn.config.mjs'),
-    "export default {rules:[{from:'dist',to:'static'}],environments:{prod:{type:'debug'}}}",
+    "export default {rules:[{from:'dist',to:'static'}],environments:{prod:{type:'aliyun'}}}",
   );
-  const result = run('deploy', 'prod');
+  const result = run('deploy', 'prod', '--dry-run');
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /static\/index\.html/);
   configure();
-  const ambiguous = run('deploy', 'prod');
+  const ambiguous = run('deploy', 'prod', '--dry-run');
   assert.notEqual(ambiguous.status, 0);
   assert.match(ambiguous.stderr, /多个配置文件/);
 });
@@ -257,14 +377,15 @@ for (const ext of ['yaml', 'yml']) {
     assert.equal(init.status, 0, init.stderr);
     const template = fs.readFileSync(file, 'utf8');
     assert.match(template, /必填/);
-    const preview = run('deploy', 'production', '--dry-run');
-    assert.equal(preview.status, 0, preview.stderr);
-    assert.match(preview.stdout, /index\.html.*no-cache/);
-    assert.equal(run('deploy', 'debug').status, 0);
+    for (const name of ['production', 'testing']) {
+      const preview = run('deploy', name, '--dry-run');
+      assert.equal(preview.status, 0, preview.stderr);
+      assert.match(preview.stdout, /index\.html.*no-cache/);
+    }
     assert.notEqual(run('init').status, 0);
     assert.equal(fs.readFileSync(file, 'utf8'), template);
     configure();
-    const conflict = run('deploy', 'demo');
+    const conflict = run('deploy', 'demo', '--dry-run');
     assert.notEqual(conflict.status, 0);
     assert.ok(conflict.stderr.includes(filename));
     assert.match(conflict.stderr, /cdn\.config\.js/);
@@ -274,7 +395,7 @@ for (const ext of ['yaml', 'yml']) {
 test('YAML and JS use the same rule matching, order and target paths', (t) => {
   const { cwd, config, configure, run } = project(t);
   configure();
-  const js = run('deploy', 'demo');
+  const js = run('deploy', 'demo', '--dry-run');
   assert.equal(js.status, 0, js.stderr);
   fs.unlinkSync(config);
   fs.writeFileSync(
@@ -288,11 +409,11 @@ rules:
     lastUpload: ['**/*.html']
 environments:
   demo:
-    type: debug
+    type: aliyun
     domain: https://example.test/
 `,
   );
-  const yaml = run('deploy', 'demo');
+  const yaml = run('deploy', 'demo', '--dry-run');
   assert.equal(yaml.status, 0, yaml.stderr);
   assert.deepEqual(
     yaml.stdout.split('\n').sort(),
@@ -304,11 +425,8 @@ environments:
 test('YAML diagnostics explain missing fields for the selected provider', (t) => {
   const { run } = project(t);
   assert.equal(run('init', '-f', 'yaml').status, 0);
-  for (const [name, fields] of Object.entries({
-    production: ['bucket', 'region', 'accessKeyId', 'accessKeySecret'],
-    testing: ['bucket', 'accessKey', 'secretKey'],
-    development: ['bucket', 'region', 'secretId', 'secretKey'],
-  })) {
+  const fields = ['bucket', 'region', 'accessKeyId', 'secretAccessKey'];
+  for (const name of ['production', 'testing']) {
     const result = run('deploy', name);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /同名环境变量/);
@@ -330,11 +448,14 @@ concurrency: 3
 rules: [{from: dist, to: assets}]
 environments:
   demo:
-    type: tencent
+    type: s3
     region: ap-shanghai
     bucket:
-    secretId: ''
-    secretKey: config-key
+    accessKeyId: ' '
+    secretAccessKey: config-key
+    endpoint: http://127.0.0.1:9000
+    forcePathStyle: true
+    overwrite: false
 `,
   );
   const previous = process.cwd();
@@ -344,18 +465,21 @@ environments:
     process.env = {
       ...env,
       bucket: 'site-123',
-      secretId: 'id',
-      secretKey: 'env-key',
+      accessKeyId: 'id',
+      secretAccessKey: 'env-key',
     };
     const { loadConfig } = require('../lib/config');
     const config = await loadConfig('demo');
     assert.equal(config.concurrency, 3);
     assert.deepEqual(config.storage, {
-      type: 'tencent',
+      type: 's3',
       region: 'ap-shanghai',
       bucket: 'site-123',
-      secretId: 'id',
-      secretKey: 'config-key',
+      accessKeyId: 'id',
+      secretAccessKey: 'config-key',
+      endpoint: 'http://127.0.0.1:9000',
+      forcePathStyle: true,
+      overwrite: false,
     });
   } finally {
     process.env = env;
@@ -394,7 +518,7 @@ test('null JS filters and empty YAML filters are treated as omitted', (t) => {
       { from: 'dist', to: '.', ignore: null, noCache: null, lastUpload: null },
     ],
   });
-  const js = run('deploy', 'demo');
+  const js = run('deploy', 'demo', '--dry-run');
   assert.equal(js.status, 0, js.stderr);
   assert.match(js.stdout, /共 5 个文件/);
   fs.unlinkSync(config);
@@ -408,10 +532,10 @@ rules:
     noCache:
     lastUpload:
 environments:
-  demo: {type: debug}
+  demo: {type: aliyun}
 `,
   );
-  const yaml = run('deploy', 'demo');
+  const yaml = run('deploy', 'demo', '--dry-run');
   assert.equal(yaml.status, 0, yaml.stderr);
   assert.match(yaml.stdout, /共 5 个文件/);
 });
@@ -438,16 +562,14 @@ test('a missing build must not publish HTML and optional flags must be booleans'
   const html = { from: 'dist/index.html', to: '.', lastUpload: ['**/*.html'] };
   const assets = { from: 'missing/assets', to: 'static' };
   configure({ rules: [html, assets] });
-  const missing = run('deploy', 'demo');
+  const missing = run('deploy', 'demo', '--dry-run');
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /missing\/assets/);
   assert.equal(missing.stdout, '');
   configure({ rules: [html, { ...assets, optional: 'true' }] });
-  assert.match(run('deploy', 'demo').stderr, /optional/);
+  assert.match(run('deploy', 'demo', '--dry-run').stderr, /optional/);
   configure({ rules: [html, { ...assets, optional: true }] });
-  assert.equal(run('deploy', 'demo').status, 0);
-  configure({ environments: { demo: { type: 'qiniu', overwrite: 'false' } } });
-  assert.match(run('deploy', 'demo', '--dry-run').stderr, /overwrite/);
+  assert.equal(run('deploy', 'demo', '--dry-run').status, 0);
 });
 
 test('a lastUpload pattern without a match is visible in the preview', (t) => {
