@@ -1,11 +1,9 @@
 # cdn-cli
 
 [![npm](https://img.shields.io/npm/v/cdn-cli.svg)](https://www.npmjs.com/package/cdn-cli)
-![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-43853d)
+![Node.js 20 或 22 及以上](https://img.shields.io/badge/node-20%20%7C%7C%20%3E%3D22-43853d)
 
-将构建产物上传到阿里云 OSS 或 S3 兼容对象存储，支持先发布 JS、CSS 等资源，再更新引用它们的 HTML。工具只上传文件，不删除远端对象，也不刷新 CDN 缓存。
-
-v7 要求 Node.js 20 或更高版本，建议使用 Node.js 22 或 24。当前锁定的 AWS SDK 已在 Node.js 20 上验证。使用忽略 `npm-shrinkwrap.json` 的包管理器时，可能会装到要求更高 Node.js 版本的依赖。[npm 12 发布说明](https://github.com/npm/cli/releases/tag/v12.0.0)
+把前端构建产物上传到阿里云 OSS、Amazon S3 或 S3 兼容存储。默认模板先上传 JS、CSS 和图片，全部成功后再发布 HTML，避免新页面引用尚未上传的资源。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/deploy.svg#still">
@@ -14,13 +12,28 @@ v7 要求 Node.js 20 或更高版本，建议使用 Node.js 22 或 24。当前�
 
 ## 快速开始
 
-在项目根目录生成配置。包提供 `cdn` 和 `cdn-cli` 两个命令，下面用 `npx cdn-cli` 调用。
+建议使用 Node.js 22 或 24。以下示例适用于 cdn-cli 7.x。若 [npm 上的版本](https://www.npmjs.com/package/cdn-cli) 低于 7，请先[从源码安装](#从源码安装)。
+
+### 1. 预览上传清单
+
+先构建应用，再在应用根目录生成 [YAML 配置](./templates/cdn.config.yaml) 并预览。如果构建产物在其他目录，预览前把 `from: dist` 改为实际目录。
 
 ```sh
 npx cdn-cli init --format yaml
+npx cdn-cli deploy production --dry-run
 ```
 
-编辑 `cdn.config.yaml`，把 `bucket` 和 `endpoint` 换成实际桶名和服务地址。下面两个环境都能从地址推断地域，会把 `dist/` 下的文件上传到桶的根目录。
+预览只在本地运行，无需密钥。假设 `dist/` 下有 `app.js`、`app.js.map` 和 `index.html`，模板会跳过源映射文件，最后上传 HTML 并设置 `Cache-Control: no-cache`。
+
+```text
+[预览] dist/app.js → /app.js
+[预览] dist/index.html → /index.html [no-cache]
+预览完成，共 2 个文件
+```
+
+### 2. 配置存储桶
+
+编辑 `cdn.config.yaml`，将 `bucket` 和 `endpoint` 换成实际桶名和服务地址。下面用阿里云 OSS 做生产环境，用腾讯云 COS 做测试环境。只保留需要的环境即可。
 
 ```yaml
 rules:
@@ -35,36 +48,57 @@ environments:
     type: aliyun
     bucket: my-site
     endpoint: https://oss-cn-hangzhou.aliyuncs.com
-  staging:
+  testing:
     type: s3
     bucket: my-site-1250000000
     endpoint: https://cos.ap-shanghai.myqcloud.com
 ```
 
-```sh
-# 构建后核对文件、目标路径和上传顺序，无需密钥
-npx cdn-cli deploy production --dry-run
-npx cdn-cli deploy staging --dry-run
+### 3. 发布
 
-# 设置 accessKeyId 和 secretAccessKey 后正式发布
+在终端或 CI 中设置环境变量 `accessKeyId` 和 `secretAccessKey`，注意大小写。不要把密钥提交到仓库。
+
+```sh
 npx cdn-cli deploy production
 ```
 
-`--dry-run` 在本地检查规则与所选环境的选项，预览期间无需连接对象存储。正式发布可用 `--concurrency 5` 临时调整并发数。
+`deploy` 后的名称对应 `environments` 中的一个环境。切换目标时，用 `npx cdn-cli deploy testing --dry-run` 先核对路径。预览不会验证存储桶是否存在或密钥是否有写入权限。
 
-`init` 默认生成 `cdn.config.js`，在 ES 模块项目中生成 `cdn.config.cjs`。也支持 `--format yml` 生成 `cdn.config.yml`，或手写以 `export default` 导出配置的 `cdn.config.mjs`。当前目录只保留一份配置。 [JS 模板](./templates/cdn.config.js) · [YAML 模板](./templates/cdn.config.yaml)
+**默认允许覆盖同名对象。** cdn-cli 不会删除桶中的其他文件，也不会刷新 CDN 缓存。上传失败时，CLI 停止安排新任务，等待进行中的请求结束后以非零状态退出。已上传的文件不会回滚。
+
+## 上传规则
+
+`rules` 至少包含一条规则。每条规则用 `from` 选择本地文件，用 `to` 指定桶内的路径前缀。相对路径从运行命令的目录计算，`to: '.'` 表示桶的根目录。
+
+以 `dist/js/app.js` 为例，目录或 glob 中的固定目录前缀会被 `to` 替换。
+
+| `from`         | `to`     | 桶内路径           |
+| -------------- | -------- | ------------------ |
+| `dist`         | `.`      | `js/app.js`        |
+| `dist/**/*.js` | `static` | `static/js/app.js` |
+| `dist/js/*.js` | `static` | `static/app.js`    |
+
+| 可选字段     | 示例            | 作用                           |
+| ------------ | --------------- | ------------------------------ |
+| `ignore`     | `['**/*.map']`  | 跳过匹配的文件                 |
+| `lastUpload` | `['**/*.html']` | 等其余文件全部上传成功后再上传 |
+| `noCache`    | `['**/*.html']` | 设置 `Cache-Control: no-cache` |
+| `optional`   | `true`          | 允许本条规则没有匹配文件       |
+
+匹配模式按源目录或当前工作目录解析。YAML 中以 `*` 开头的模式要加引号。顶层 `concurrency` 默认是 10，单次发布可用 `--concurrency 5` 覆盖。
+
+- 扫描会跳过配置文件、`node_modules` 和指向源目录外的符号链接。通配符默认跳过隐藏文件。要发布 `.well-known`，可单独配置 `from: dist/.well-known` 和 `to: .well-known`。
+- 不同文件指向同一个目标、必需规则未匹配文件，或所有规则都为空时，CLI 会在上传前报错退出。
 
 ## 存储环境
 
-`environments` 按名称配置目标，名称对应 `deploy` 参数。CLI 只校验选中的环境，`type` 必填，选择 `aliyun` 或 `s3`。
-
-正式上传需要 `bucket`、`accessKeyId` 和 `secretAccessKey`。这三个字段优先读取配置，留空或省略时读取同名环境变量。建议通过终端或 CI 密钥管理提供密钥。`endpoint` 决定上传地址，`domain` 只影响日志显示，可通过同名环境变量设置。
+正式上传需要 `bucket`、`accessKeyId` 和 `secretAccessKey`。CLI 只校验选中的环境。这三个字段留空或省略时，CLI 会读取同名环境变量。`endpoint` 决定上传地址，`domain` 只影响日志中显示的资源地址，也可通过同名环境变量设置。
 
 ### 阿里云 OSS
 
-`type: aliyun` 使用 HTTPS 和 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)。从[地域和访问域名表](https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints)复制桶所在地域的服务地址到 `endpoint`，**不要包含桶名或文件路径**。也可只填域名，CLI 会补上 `https://`。
+设置 `type: aliyun`，从[地域和访问域名表](https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints)复制桶所在地域的服务地址到 `endpoint`，**不要带桶名或文件路径**。CLI 使用 HTTPS 和 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)，只填域名时会自动补上 `https://`。
 
-以上海为例，下面三种地址都可以省略 `region`。CLI 使用原地址上传，签名地域均为 `cn-shanghai`。
+以下地址都能推断出签名地域 `cn-shanghai`，无需填写 `region`。
 
 | 网络 | `endpoint`                                      |
 | ---- | ----------------------------------------------- |
@@ -72,87 +106,68 @@ npx cdn-cli deploy production
 | 内网 | `https://oss-cn-shanghai-internal.aliyuncs.com` |
 | 双栈 | `https://cn-shanghai.oss.aliyuncs.com`          |
 
-能从地址推断地域时，CLI 忽略环境变量 `region`。如果配置文件中另填的 `region` 与地址冲突，预览和发布都会提示修正。
+- 能从地址推断地域时，CLI 忽略环境变量 `region`。如果配置文件中的 `region` 与地址冲突，删除该字段或修正地址。
+- 使用[传输加速](https://help.aliyun.com/zh/oss/user-guide/transfer-acceleration)或[已绑定到桶的自定义域名](https://help.aliyun.com/en/oss/developer-reference/use-custom-domain-names)时，通过配置或环境变量指定桶的实际地域，例如 `region: oss-cn-shanghai`。自定义域名不会再拼接桶名。
+- 也可以省略 `endpoint`，只填 `region`，例如 `oss-cn-shanghai` 或 `oss-cn-shanghai-internal`。
 
-[传输加速地址](https://help.aliyun.com/zh/oss/user-guide/transfer-acceleration)和[已绑定到桶的自定义域名](https://help.aliyun.com/en/oss/developer-reference/use-custom-domain-names)无法推断地域，需在配置中补充 `region` 或设置同名环境变量。自定义域名会直接用于上传，CLI 不再拼接桶名。
+### Amazon S3 和兼容服务
 
-```yaml
-environments:
-  accelerated:
-    type: aliyun
-    bucket: my-site
-    endpoint: https://oss-accelerate.aliyuncs.com
-    region: oss-cn-shanghai
-```
+设置 `type: s3`，使用 AWS SigV4 签名。Amazon S3 可省略 `endpoint`，其他服务请填写对应的 S3 地址。
 
-已有配置只填 `region` 时仍可继续使用，例如 `oss-cn-shanghai` 或 `oss-cn-shanghai-internal`。
+| 服务                                                                                                | `endpoint` 示例                               | 填写要点                                        |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------- |
+| [Amazon S3](https://docs.aws.amazon.com/general/latest/gr/s3.html)                                  | 省略                                          | 按桶所在地域填写 `region`                       |
+| [腾讯云 COS](https://cloud.tencent.com/document/practice/436/41284)                                 | `https://cos.ap-shanghai.myqcloud.com`        | 桶名包含 APPID                                  |
+| [七牛云 Kodo](https://developer.qiniu.com/kodo/4088/s3-access-domainname)                           | `https://s3.cn-east-1.qiniucs.com`            | 使用空间概览中的 S3 空间名                      |
+| [Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/)                                   | `https://ACCOUNT_ID.r2.cloudflarestorage.com` | 替换 `ACCOUNT_ID`，地域自动设为 `auto`          |
+| [MinIO](https://docs.min.io/aistor/developers/s3-api-compatibility/)                                | `http://127.0.0.1:9000`                       | 本地示例，路径式寻址设 `forcePathStyle: true`   |
+| [火山引擎 TOS](https://docs.volcengine.com/docs/torch-object-storage/regions-and-endpoints?lang=zh) | `https://tos-s3-cn-beijing.volces.com`        | 选择桶所在地域的 S3 端点                        |
+| [DigitalOcean Spaces](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/)            | `https://nyc3.digitaloceanspaces.com`         | 按 Space 所在区域选端点，签名地域用 `us-east-1` |
 
-### S3 地址和上传选项
+签名地域 `region` 依次取自配置文件、同名环境变量和端点推断结果。CLI 能识别 AWS、COS、Kodo、R2 和 TOS 的标准地域端点。无法推断时使用 `us-east-1`。
 
-`type: s3` 使用 AWS SigV4。`region` 优先读取配置，再读取同名环境变量。两者都未指定时，CLI 从标准 S3 端点推断 AWS、腾讯云 COS、七牛云和火山引擎 TOS 的地域。R2 使用 `auto`。未指定端点或无法识别时默认 `us-east-1`。其他地域的 AWS 桶或自建服务请显式填写 `region`。
+要防止覆盖，在 S3 环境中设置 `overwrite: false`。每次 [PUT](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 都会带上 `If-None-Match: *`。**服务端必须支持条件写入**，否则仍可能覆盖。
 
-- `endpoint` 省略时使用 AWS 对应地域的地址。兼容服务需填写其 S3 地址，使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。指定自定义端点时也忽略宿主机的 FIPS 和双栈端点设置。
+如果收到 **HTTP 412**，说明目标对象已存在。即使内容相同，本次上传也会中止。重试时可换用新的 `to` 前缀。若要持续更新 `index.html`，需允许覆盖。
+
+<details>
+<summary>S3 寻址、超时与重试</summary>
+
+- `endpoint` 支持 HTTP 和 HTTPS，不能包含凭证、查询参数或片段。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。自定义端点还会忽略宿主机的 FIPS 和双栈设置。
 - `forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
-- `requestTimeoutMs` 控制单次 PUT 的超时，默认 300000 毫秒（5 分钟）。连接超时为 10 秒，连接空闲超时为 60 秒。遇到超时、临时网络错误或 HTTP 408、429、500、502、503、504 时，CLI 会逐步延长等待时间，最多重试两次。每次重新读取文件并保留原有写入条件。
-- `overwrite` 默认允许更新同名对象。设置 `overwrite: false` 后，每次 [PUT](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 都带 `If-None-Match: *`。该选项依赖服务端支持条件写入，忽略该请求头的服务仍可能覆盖。
+- `requestTimeoutMs` 控制单次 PUT 的超时，默认 300000 毫秒（5 分钟）。连接超时为 10 秒，连接空闲超时为 60 秒。
+- 超时、临时网络错误或 HTTP 408、429、500、502、503、504 会触发最多两次重试。每次重试都会重新读取文件，并保留原有写入条件。
 
-**只新增模式下如何重复发布**　支持条件写入的端点遇到已有对象会返回 412，即使内容相同也会中止。部分成功后重跑可用新的 `to` 前缀。需要持续更新 `index.html` 等固定文件名时，请先确认允许覆盖，再移除 `overwrite: false`。CLI 不会自动跳过冲突或取消写入条件。
+</details>
 
-JS 和 YAML 模板都带有 `aws`、`r2`、`minio` 和 `tos` 环境，统一使用 `type: s3`。构建后可直接预览。
+## 配置文件
+
+当前目录只保留一份配置。`npx cdn-cli init` 默认生成 [cdn.config.js](./templates/cdn.config.js)，在 ES 模块项目中生成 `cdn.config.cjs`。也可以用 `--format yaml` 或 `--format yml` 生成 [YAML 配置](./templates/cdn.config.yaml)，或手写以 `export default` 导出配置的 `cdn.config.mjs`。
+
+两个模板都提供 `production`、`testing`、`aws`、`r2`、`minio` 和 `tos` 环境。安装后可使用 `cdn` 或 `cdn-cli`，两者功能相同。
+
+## 从源码安装
+
+在单独的目录中打包。使用 npm 9–11 时，`npm ci` 会按仓库的 `npm-shrinkwrap.json` 安装依赖，`npm pack` 会自动编译。
 
 ```sh
-npx cdn-cli deploy aws --dry-run
-npx cdn-cli deploy r2 --dry-run
-npx cdn-cli deploy minio --dry-run
-npx cdn-cli deploy tos --dry-run
+git clone --depth 1 https://github.com/chooin/cdn-cli.git
+cd cdn-cli
+npm ci --ignore-scripts
+npm pack
 ```
 
-正式发布前填写所选环境的 `bucket`，提供该服务的 `accessKeyId` 和 `secretAccessKey`，并核对实际端点和签名地域。R2 的 `ACCOUNT_ID` 占位符须替换后才能上传。
+将生成的 `.tgz` 文件复制到应用根目录，在该目录按实际文件名安装。
 
-| S3 服务             | `region` 示例 | `endpoint` 示例                               | 填写要点                                                                                                                                                       |
-| ------------------- | ------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Amazon S3           | `us-east-1`   | 省略                                          | 按存储桶填写地域。 [Amazon S3 地域与端点](https://docs.aws.amazon.com/general/latest/gr/s3.html)                                                               |
-| 腾讯云 COS          | `ap-shanghai` | `https://cos.ap-shanghai.myqcloud.com`        | 桶名包含 APPID，例如 `my-site-1250000000`。 [COS 接入](https://cloud.tencent.com/document/practice/436/41284)                                                  |
-| 七牛云 Kodo         | `cn-east-1`   | `https://s3.cn-east-1.qiniucs.com`            | 桶名使用空间概览中的 S3 空间名。 [七牛 S3 域名](https://developer.qiniu.com/kodo/4088/s3-access-domainname)                                                    |
-| Cloudflare R2       | `auto`        | `https://ACCOUNT_ID.r2.cloudflarestorage.com` | 将 `ACCOUNT_ID` 替换为实际账户 ID。 [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/)                                                              |
-| MinIO               | `us-east-1`   | `http://127.0.0.1:9000`                       | 地址仅用于本地示例。按部署填写地址和地域，路径式寻址设 `forcePathStyle: true`。 [MinIO S3 兼容性](https://docs.min.io/aistor/developers/s3-api-compatibility/) |
-| 火山引擎 TOS        | `cn-beijing`  | `https://tos-s3-cn-beijing.volces.com`        | 按桶所在地域填写 S3 端点。 [TOS 地域与端点](https://docs.volcengine.com/docs/torch-object-storage/regions-and-endpoints?lang=zh)                               |
-| DigitalOcean Spaces | `us-east-1`   | `https://nyc3.digitaloceanspaces.com`         | 官方 AWS SDK 示例使用此签名地域，端点按 Space 所在区域填写。 [Spaces AWS SDK](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/)               |
+```sh
+npm install --save-dev ./cdn-cli-7.0.0.tgz
+npx cdn-cli --version
+```
 
-## 上传规则
+<details>
+<summary>开发与更新依赖</summary>
 
-- `rules` 至少一条，每条都要填写 `from` 和 `to`。`from` 支持目录、文件或 glob，相对路径从运行命令的目录计算。`to` 是远端前缀，`.` 表示桶的根目录。例如 `from: dist` 和 `to: assets` 会把 `dist/js/app.js` 上传到 `assets/js/app.js`。
-- `ignore`、`lastUpload` 和 `noCache` 都是字符串数组，支持按源目录或项目目录匹配。YAML 中以 `*` 开头的模式需要引号，例如 `'**/*.html'`。`ignore` 跳过匹配文件，`lastUpload` 等普通文件全部成功后再上传匹配文件，`noCache` 为匹配对象设置 `Cache-Control: no-cache`。
-- 每条规则默认至少匹配一个文件。规则允许为空时设 `optional: true`。顶层 `concurrency` 默认是 10。
-- 扫描跳过配置文件、`node_modules` 和指向源目录外的符号链接。通配符默认排除隐藏文件，如需发布 `.well-known`，可单独配置 `from: dist/.well-known` 和 `to: .well-known`。
-
-目标路径冲突、必需规则为空或没有待上传文件时，命令在上传前退出。上传失败会停止安排新任务，等待已开始的请求结束，并以非零状态码退出。已上传的对象不会回滚。
-
-## 升级到 v7
-
-同时更新配置文件和 CI 中的环境变量，再用 `--dry-run` 核对目标路径。
-
-| 旧配置                                               | v7 写法                                                                                       |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 阿里云 OSS `type: aliyun`，`accessKeySecret`         | 保留 `type: aliyun`，密钥改为 `secretAccessKey`。推荐用 OSS 地域级 `endpoint` 替代 `region`   |
-| 腾讯云 COS `type: tencent`，`secretId` / `secretKey` | 改用 `type: s3` 和 `accessKeyId` / `secretAccessKey`，填写 COS 地域、S3 端点和带 APPID 的桶名 |
-| 七牛云 Kodo `type: qiniu`，`accessKey` / `secretKey` | 改用 `type: s3` 和 `accessKeyId` / `secretAccessKey`，核对 S3 空间名、地域和端点              |
-| 七牛云默认只新增文件                                 | v7 默认覆盖同名对象。需要只新增时，先确认端点支持条件写入，再设 `overwrite: false`            |
-| `type: debug` 或模板中的 `debug` 环境                | 删除旧预览配置，改用 `cdn deploy <实际环境> --dry-run`                                        |
-
-### 从 5.x 升级时的 glob 路径
-
-6.x 起按 glob 的公共源目录计算对象路径。以 `dist/js/app.js` 和旧配置 `to: static` 为例。
-
-| `from`                        | 5.x 目标                | 6.x 起的目标       | 保持原地址的 `to` |
-| ----------------------------- | ----------------------- | ------------------ | ----------------- |
-| `dist` 或 `dist/**`           | `static/js/app.js`      | `static/js/app.js` | `static`          |
-| `dist/**/*.js` 或 `dist/**/*` | `static/dist/js/app.js` | `static/js/app.js` | `static/dist`     |
-| `./dist/js/*.js`              | `static/dist/js/app.js` | `static/app.js`    | `static/dist/js`  |
-
-## 开发与更新依赖
-
-源码可用 `pnpm install --frozen-lockfile` 或 npm 9–11 的 `npm ci` 安装。更新依赖时，请保留开发依赖，用 npm 9–11 更新完整的 `npm-shrinkwrap.json`，然后同步 pnpm 锁文件。
+开发时也可用 `pnpm install --frozen-lockfile`。更新依赖时保留开发依赖，使用 npm 9–11 更新完整的 `npm-shrinkwrap.json`，再同步 pnpm 锁文件。忽略 shrinkwrap 的包管理器可能安装要求更高 Node.js 版本的依赖，详见 [npm 12 发布说明](https://github.com/npm/cli/releases/tag/v12.0.0)。
 
 ```sh
 npm install --package-lock-only --engine-strict --ignore-scripts
@@ -162,4 +177,6 @@ npm test
 npm run test:package
 ```
 
-提交前核对两份锁文件。安装包验证在临时项目中检查模板、OSS 签名和本地 S3 请求，不使用真实云凭证。
+安装包测试在临时项目中验证命令、模板、OSS 签名和本地 S3 请求，无需真实云凭证。
+
+</details>
