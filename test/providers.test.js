@@ -1,7 +1,8 @@
 const { suite } = require('uvu');
 const assert = require('node:assert/strict');
-const { once } = require('node:events');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
+const { buffer } = require('node:stream/consumers');
 const { createUploader } = require('../lib/providers');
 const { resolveStorage } = require('../lib/storage');
 
@@ -29,16 +30,15 @@ function replace(t, prototype, method, implementation) {
 }
 test.after.each((t) => t.restore?.());
 
-function captureOss(t) {
+function captureOss(t, respond) {
   const Oss = require('ali-oss');
   const { initOptions } = Oss;
   let request;
   // 只替换网络传输，让 SDK 按真实上传流程生成签名。
   const urllib = {
-    async request(url, { headers, stream }) {
-      request = { url, headers };
-      stream.resume();
-      await once(stream, 'end');
+    async request(url, { headers, stream, timeout }) {
+      request = { url, headers, timeout, body: await buffer(stream) };
+      if (respond) return respond(request);
       return { status: 200, res: { status: 200 } };
     },
   };
@@ -53,6 +53,7 @@ test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
   const { put } = await createUploader(aliyun);
   await put(file);
   const request = lastRequest();
+  assert.equal(request.timeout, 60_000);
   const { authorization } = request.headers;
   assert.match(authorization, /^OSS4-HMAC-SHA256 /);
   assert.match(
@@ -145,11 +146,94 @@ test('OSS never falls back to a guessed region for nonregional endpoints', () =>
   }
 });
 
+test('OSS reopens the file after a response timeout and a gateway failure', async (t) => {
+  const requests = [];
+  captureOss(t, (request) => {
+    requests.push(request);
+    if (requests.length === 1) {
+      throw Object.assign(new Error('Response timeout for 60000ms, PUT'), {
+        name: 'ResponseTimeoutError',
+        status: -1,
+      });
+    }
+    if (requests.length === 2) {
+      return { status: 503, data: Buffer.from('Service Unavailable') };
+    }
+    return { status: 200, res: { status: 200 } };
+  });
+  const { put } = await createUploader(aliyun);
+  await put(file);
+  assert.equal(requests.length, 3);
+  const contents = readFileSync(file.from);
+  for (const { url, headers, body } of requests) {
+    assert.equal(url, requests[0].url);
+    assert.equal(headers['Cache-Control'], 'no-cache');
+    assert.match(headers.authorization, /^OSS4-HMAC-SHA256 /);
+    assert.deepEqual(body, contents);
+  }
+});
+
+test('OSS applies the configured timeout on all three attempts', async (t) => {
+  const timeouts = [];
+  captureOss(t, ({ timeout }) => {
+    timeouts.push(timeout);
+    throw Object.assign(new Error('Connect timeout'), {
+      name: 'ConnectionTimeoutError',
+      status: -2,
+    });
+  });
+  const storage = resolveStorage(
+    'production',
+    { ...aliyun, requestTimeoutMs: 300_000 },
+    false,
+  );
+  const { put } = await createUploader(storage);
+  await assert.rejects(put(file), { name: 'ConnectionTimeoutError' });
+  assert.deepEqual(timeouts, [300_000, 300_000, 300_000]);
+});
+
+test('OSS retries a 400 only for RequestTimeout', async (t) => {
+  let attempts = 0;
+  captureOss(t, () => {
+    const code = ++attempts === 1 ? 'RequestTimeout' : 'InvalidArgument';
+    return {
+      status: 400,
+      data: Buffer.from(`<Error><Code>${code}</Code></Error>`),
+    };
+  });
+  const { put } = await createUploader(aliyun);
+  await assert.rejects(put(file), { code: 'InvalidArgument' });
+  assert.equal(attempts, 2);
+});
+
+test('OSS respects the retry limit and stops immediately on a 403', async (t) => {
+  let attempts = 0;
+  let status = -1;
+  captureOss(t, () => {
+    attempts++;
+    if (status < 0) {
+      throw Object.assign(new Error('socket hang up'), {
+        name: 'ResponseError',
+        status,
+      });
+    }
+    return { status };
+  });
+  const { put } = await createUploader(aliyun, 1);
+  await assert.rejects(put(file), /socket hang up/);
+  assert.equal(attempts, 2);
+  status = 403;
+  await assert.rejects(put(file), { status: 403 });
+  assert.equal(attempts, 3);
+});
+
 test('OSS keeps the key, metadata and request errors', async (t) => {
   const Oss = require('ali-oss');
-  const { put } = await createUploader(aliyun);
+  const { put } = await createUploader(aliyun, 0);
   let status = 200;
+  let attempts = 0;
   replace(t, Oss.prototype, 'put', async (key, from, options) => {
+    attempts++;
     assert.equal(key, file.to);
     assert.equal(from, file.from);
     assert.deepEqual(options, { headers: { 'Cache-Control': 'no-cache' } });
@@ -161,6 +245,7 @@ test('OSS keeps the key, metadata and request errors', async (t) => {
   await assert.rejects(put(file), /503/);
   status = undefined;
   await assert.rejects(put(file), /OSS offline/);
+  assert.equal(attempts, 3);
 });
 
 test.run();

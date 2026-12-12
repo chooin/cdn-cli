@@ -7,14 +7,12 @@ import { uploadFiles } from './upload';
 import type { DeployOptions } from './types';
 
 export async function deploy(name: string, options: DeployOptions = {}) {
-  const { filename, rules, domain, storage, concurrency } = await loadConfig(
-    name,
-    options,
-  );
+  const { filename, rules, domain, storage, concurrency, retry } =
+    await loadConfig(name, options);
   const files = await scanFiles(rules, filename, (message) =>
     console.warn(yellow(message)),
   );
-  const uploader = storage && (await createUploader(storage));
+  const uploader = storage && (await createUploader(storage, retry));
   const status = uploader ? green('✓') : cyan('[预览]');
 
   try {

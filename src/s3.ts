@@ -1,31 +1,14 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { setTimeout as delay } from 'node:timers/promises';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { lookup } from 'mime-types';
+import { defaultRetry, retryUpload, type RequestError } from './retry';
 import type { S3Storage, Uploader } from './types';
 
-const maxAttempts = 3;
-const transientCodes = new Set([
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'EPIPE',
-  'ETIMEDOUT',
-  'EAI_AGAIN',
-]);
-
-// 网关返回纯文本时，SDK 会抛出带有响应状态的解析错误。
-type RequestError = NodeJS.ErrnoException & {
-  $metadata?: { httpStatusCode?: number };
-};
-
-function isTransient(error: RequestError) {
-  const status = error.$metadata?.httpStatusCode;
-  if (status) return [408, 429, 500, 502, 503, 504].includes(status);
-  return error.name === 'TimeoutError' || transientCodes.has(error.code ?? '');
-}
-
-export function createS3Uploader(storage: S3Storage): Uploader {
+export function createS3Uploader(
+  storage: S3Storage,
+  retry = defaultRetry,
+): Uploader {
   const {
     bucket,
     region,
@@ -84,7 +67,7 @@ export function createS3Uploader(storage: S3Storage): Uploader {
         CacheControl: isNoCache ? 'no-cache' : undefined,
         IfNoneMatch: overwrite === false ? '*' : undefined,
       };
-      for (let attempt = 1; ; attempt++) {
+      return retryUpload(to, retry, async () => {
         const controller = new AbortController();
         const body = createReadStream(from);
         body.once('error', (error) => controller.abort(error));
@@ -92,7 +75,6 @@ export function createS3Uploader(storage: S3Storage): Uploader {
           await client.send(new PutObjectCommand({ ...input, Body: body }), {
             abortSignal: controller.signal,
           });
-          return;
         } catch (cause) {
           if (controller.signal.aborted) throw controller.signal.reason;
           if (!(cause instanceof Error)) throw cause;
@@ -101,12 +83,11 @@ export function createS3Uploader(storage: S3Storage): Uploader {
             error.message =
               '对象已存在（412），overwrite: false 禁止覆盖。请更换目标路径，或确认允许覆盖后再发布';
           }
-          if (attempt >= maxAttempts || !isTransient(error)) throw error;
+          throw error;
         } finally {
           body.destroy();
         }
-        await delay((200 + Math.random() * 100) * 2 ** (attempt - 1));
-      }
+      });
     },
     close() {
       client.destroy();

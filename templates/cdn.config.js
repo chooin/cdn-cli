@@ -1,5 +1,6 @@
 module.exports = {
   concurrency: 10,
+  retry: 2, // 每个文件的最大重试次数，设为 0 关闭重试
   // 必填，至少一条上传规则。
   rules: [
     {
@@ -20,6 +21,7 @@ module.exports = {
       bucket: '', // 必填，OSS 存储桶名称
       endpoint: 'https://oss-cn-hangzhou.aliyuncs.com', // 替换为桶所在地域的 OSS 服务地址，不含桶名
       // 公网、内网和双栈地址自动推断地域。加速或自定义域名需补充 region。
+      // requestTimeoutMs: 300000, // 可选，OSS 默认 60000 毫秒，大文件可调长
       accessKeyId: '', // 必填，阿里云访问密钥 ID
       secretAccessKey: '', // 必填，与 accessKeyId 配对的访问密钥
     },

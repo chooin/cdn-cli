@@ -37,6 +37,7 @@ export interface OssStorage extends StorageCredentials {
   type: 'aliyun';
   endpoint?: string;
   cname?: boolean;
+  requestTimeoutMs?: number;
 }
 
 export type Storage = OssStorage | S3Storage;
@@ -46,10 +47,12 @@ export type Target = Storage['type'];
 export interface DeployOptions {
   dryRun?: boolean;
   concurrency?: number;
+  retry?: number;
 }
 
 export interface Config {
   rules: Rule[];
   environments: Record<string, { type: Target; [key: string]: unknown }>;
   concurrency?: number;
+  retry?: number;
 }

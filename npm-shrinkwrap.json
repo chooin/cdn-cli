@@ -1,12 +1,12 @@
 {
   "name": "cdn-cli",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "cdn-cli",
-      "version": "7.0.0",
+      "version": "7.1.0",
       "license": "MIT",
       "dependencies": {
         "@aws-sdk/client-s3": "^3.1189.0",

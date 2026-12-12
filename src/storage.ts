@@ -99,11 +99,7 @@ export function resolveStorage(
   const endpoint = normalizeEndpoint(raw.endpoint, type, prefix);
   const host = endpoint ? new URL(endpoint).hostname.replace(/\.$/, '') : '';
   if (type === 'aliyun') {
-    for (const [key, value] of Object.entries({
-      forcePathStyle,
-      overwrite,
-      requestTimeoutMs,
-    })) {
+    for (const [key, value] of Object.entries({ forcePathStyle, overwrite })) {
       if (value !== undefined) {
         throw new Error(`${prefix}.${key} 仅适用于 s3`);
       }
@@ -195,7 +191,12 @@ export function resolveStorage(
     );
   }
   if (type === 'aliyun') {
-    return { type, ...credentials, ...(oss && { endpoint, cname: oss.cname }) };
+    return {
+      type,
+      ...credentials,
+      ...(oss && { endpoint, cname: oss.cname }),
+      ...(requestTimeoutMs !== undefined && { requestTimeoutMs }),
+    };
   }
 
   return {

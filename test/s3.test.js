@@ -40,6 +40,11 @@ test.before.each(async (t) => {
       });
       if (t.respond) return t.respond(response);
       const status = t.statuses.shift();
+      if (status === 'timeout') {
+        response.writeHead(400, { 'Content-Type': 'application/xml' });
+        response.end('<Error><Code>RequestTimeout</Code></Error>');
+        return;
+      }
       if (status === 412) {
         response.writeHead(412, { 'Content-Type': 'application/xml' });
         response.end(
@@ -82,17 +87,20 @@ test.after.each(async (t) => {
 
 test.after((t) => rm(t.root, { recursive: true, force: true }));
 
-async function createTestUploader(t, options = {}) {
-  t.uploader = await createUploader({
-    type: 's3',
-    bucket: 'example',
-    region: 'us-east-1',
-    accessKeyId: 'test-key',
-    secretAccessKey: 'test-secret',
-    endpoint: `http://127.0.0.1:${t.server.address().port}`,
-    forcePathStyle: true,
-    ...options,
-  });
+async function createTestUploader(t, options = {}, retry) {
+  t.uploader = await createUploader(
+    {
+      type: 's3',
+      bucket: 'example',
+      region: 'us-east-1',
+      accessKeyId: 'test-key',
+      secretAccessKey: 'test-secret',
+      endpoint: `http://127.0.0.1:${t.server.address().port}`,
+      forcePathStyle: true,
+      ...options,
+    },
+    retry,
+  );
   return t.uploader;
 }
 
@@ -209,6 +217,20 @@ test('reopens the stream after 503 and 429 without relaxing conditional writes',
     assert.equal(headers['if-none-match'], '*');
     assert.equal(headers['cache-control'], 'no-cache');
   }
+});
+
+test('retries a 400 only for RequestTimeout', async (t) => {
+  t.statuses = ['timeout', 400];
+  const uploader = await createTestUploader(t);
+  await assert.rejects(uploader.put(t.file), /Fixture failure/);
+  assert.equal(t.requests.length, 2);
+});
+
+test('disables S3 retries when retry is zero', async (t) => {
+  t.statuses = [503];
+  const uploader = await createTestUploader(t, {}, 0);
+  await assert.rejects(uploader.put(t.file), /Fixture failure/);
+  assert.equal(t.requests.length, 1);
 });
 
 test('stops after three transient failures and never retries a 403', async (t) => {

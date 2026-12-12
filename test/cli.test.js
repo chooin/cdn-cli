@@ -102,6 +102,16 @@ test('invalid deployments fail with actionable errors on stderr', (t) => {
     run('deploy', 'demo', '--dry-run', '--concurrency', '1.5').status,
     0,
   );
+  configure({ retry: -1 });
+  check(/retry/, '--dry-run');
+  assert.equal(run('deploy', 'demo', '--dry-run', '--retry', '0').status, 0);
+  configure({ retry: '2' });
+  check(/retry/, '--dry-run');
+  configure();
+  check(/retry/, '--dry-run', '--retry', '1.5');
+  check(/retry/, '--dry-run', '--retry', '-1');
+  check(/retry/, '--dry-run', '--retry', '');
+  check(/retry/, '--dry-run', '--retry', '  ');
 });
 
 test('dry-run preserves subdirectories, ignore, noCache and lastUpload', (t) => {
@@ -236,7 +246,7 @@ test('dry-run checks option types and rejects S3 options for OSS', (t) => {
       {
         forcePathStyle: false,
         overwrite: true,
-        requestTimeoutMs: 1500,
+        requestTimeoutMs: -1,
       },
     ],
   ]) {
@@ -302,6 +312,7 @@ test('repeated deploys keep config intact, respect environment overrides and loa
     console.log = () => {};
     const defaults = await loadConfig('production');
     assert.equal(defaults.concurrency, 10);
+    assert.equal(defaults.retry, 2);
     assert.deepEqual(defaults.storage, {
       type: 'aliyun',
       bucket: 'demo-bucket',
@@ -460,6 +471,7 @@ test('YAML supports environment fallbacks and explicit values take priority', as
     path.join(cwd, 'cdn.config.yml'),
     `
 concurrency: 3
+retry: 0
 rules: [{from: dist, to: assets}]
 environments:
   demo:
@@ -487,6 +499,7 @@ environments:
     const { loadConfig } = require('../lib/config');
     const config = await loadConfig('demo');
     assert.equal(config.concurrency, 3);
+    assert.equal(config.retry, 0);
     assert.deepEqual(config.storage, {
       type: 's3',
       region: 'ap-shanghai',
