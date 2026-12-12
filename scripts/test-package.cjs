@@ -149,14 +149,15 @@ async function main() {
   }
   for (const name of ['cos-nodejs-sdk-v5', 'qiniu']) {
     assert.ok(
+      !Object.hasOwn(pkg.dependencies, name),
+      `安装包仍依赖旧 SDK ${name}`,
+    );
+    assert.ok(
       Object.keys(lock.packages).every(
         (key) => !key.endsWith(`node_modules/${name}`),
       ),
       `shrinkwrap 仍包含旧 SDK ${name}`,
     );
-    assert.throws(() => requireInstalled.resolve(name), {
-      code: 'MODULE_NOT_FOUND',
-    });
   }
 
   for (const name of ['cdn', 'cdn-cli']) {
@@ -180,7 +181,9 @@ async function main() {
     assert.match(preview, /app\.js.*\n.*index\.html.*no-cache/);
     assert.doesNotMatch(preview, /app\.js\.map/);
     assert.match(preview, /预览完成/);
-    assert.match(cdn('cdn', 'deploy', 'testing', '--dry-run'), /预览完成/);
+    for (const name of ['testing', 'aws', 'r2', 'minio', 'tos']) {
+      assert.match(cdn('cdn', 'deploy', name, '--dry-run'), /预览完成/);
+    }
     assert.throws(
       () => cdn('cdn', 'deploy', 'debug', '--dry-run'),
       (error) =>

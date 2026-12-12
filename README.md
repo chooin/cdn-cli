@@ -65,15 +65,26 @@ npx cdn-cli deploy production
 - `s3` 使用 AWS SigV4。`endpoint` 省略时使用 AWS 对应地域的地址，接入兼容服务时填写其 S3 地址。端点使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。`forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
 - S3 默认允许覆盖。设置 `overwrite: false` 后，每次 PUT 都携带 `If-None-Match: *`。服务端拒绝时，发布报错且不会去掉条件重试。只有服务端执行条件写入才能阻止覆盖，忽略该请求头的服务仍可能覆盖。OSS 保留原生覆盖行为，`endpoint`、`forcePathStyle` 和 `overwrite` 仅适用于 S3。 [S3 PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)
 
-| S3 服务             | `region` 示例 | `endpoint` 示例                                 | 填写要点                                                                                                                                                       |
-| ------------------- | ------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Amazon S3           | `us-east-1`   | 省略                                            | 按存储桶填写地域。 [Amazon S3 地域与端点](https://docs.aws.amazon.com/general/latest/gr/s3.html)                                                               |
-| 腾讯云 COS          | `ap-shanghai` | `https://cos.ap-shanghai.myqcloud.com`          | 桶名包含 APPID，例如 `my-site-1250000000`。 [COS 接入](https://cloud.tencent.com/document/practice/436/41284)                                                  |
-| 七牛云 Kodo         | `cn-east-1`   | `https://s3.cn-east-1.qiniucs.com`              | 桶名使用空间概览中的 S3 空间名。 [七牛 S3 域名](https://developer.qiniu.com/kodo/4088/s3-access-domainname)                                                    |
-| Cloudflare R2       | `auto`        | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | 替换账户 ID。 [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/)                                                                                    |
-| MinIO               | `us-east-1`   | `http://127.0.0.1:9000`                         | 地址仅用于本地示例。按部署填写地址和地域，路径式寻址设 `forcePathStyle: true`。 [MinIO S3 兼容性](https://docs.min.io/aistor/developers/s3-api-compatibility/) |
-| 火山引擎 TOS        | `cn-beijing`  | `https://tos-s3-cn-beijing.volces.com`          | 按桶所在地域填写 S3 端点。 [TOS 地域与端点](https://docs.volcengine.com/docs/torch-object-storage/regions-and-endpoints?lang=zh)                               |
-| DigitalOcean Spaces | `us-east-1`   | `https://nyc3.digitaloceanspaces.com`           | 官方 AWS SDK 示例使用此签名地域，端点按 Space 所在区域填写。 [Spaces AWS SDK](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/)               |
+JS 和 YAML 模板都带有 `aws`、`r2`、`minio` 和 `tos` 环境，统一使用 `type: s3`。构建后可直接预览。
+
+```sh
+npx cdn-cli deploy aws --dry-run
+npx cdn-cli deploy r2 --dry-run
+npx cdn-cli deploy minio --dry-run
+npx cdn-cli deploy tos --dry-run
+```
+
+正式发布前填写所选环境的 `bucket`，并提供该服务的 `accessKeyId` 和 `secretAccessKey`。按下表核对 `region` 和 `endpoint`。
+
+| S3 服务             | `region` 示例 | `endpoint` 示例                               | 填写要点                                                                                                                                                       |
+| ------------------- | ------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Amazon S3           | `us-east-1`   | 省略                                          | 按存储桶填写地域。 [Amazon S3 地域与端点](https://docs.aws.amazon.com/general/latest/gr/s3.html)                                                               |
+| 腾讯云 COS          | `ap-shanghai` | `https://cos.ap-shanghai.myqcloud.com`        | 桶名包含 APPID，例如 `my-site-1250000000`。 [COS 接入](https://cloud.tencent.com/document/practice/436/41284)                                                  |
+| 七牛云 Kodo         | `cn-east-1`   | `https://s3.cn-east-1.qiniucs.com`            | 桶名使用空间概览中的 S3 空间名。 [七牛 S3 域名](https://developer.qiniu.com/kodo/4088/s3-access-domainname)                                                    |
+| Cloudflare R2       | `auto`        | `https://ACCOUNT_ID.r2.cloudflarestorage.com` | 将 `ACCOUNT_ID` 替换为实际账户 ID。 [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/)                                                              |
+| MinIO               | `us-east-1`   | `http://127.0.0.1:9000`                       | 地址仅用于本地示例。按部署填写地址和地域，路径式寻址设 `forcePathStyle: true`。 [MinIO S3 兼容性](https://docs.min.io/aistor/developers/s3-api-compatibility/) |
+| 火山引擎 TOS        | `cn-beijing`  | `https://tos-s3-cn-beijing.volces.com`        | 按桶所在地域填写 S3 端点。 [TOS 地域与端点](https://docs.volcengine.com/docs/torch-object-storage/regions-and-endpoints?lang=zh)                               |
+| DigitalOcean Spaces | `us-east-1`   | `https://nyc3.digitaloceanspaces.com`         | 官方 AWS SDK 示例使用此签名地域，端点按 Space 所在区域填写。 [Spaces AWS SDK](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/)               |
 
 ## 上传规则
 

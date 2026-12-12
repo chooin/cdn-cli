@@ -67,6 +67,16 @@ export function resolveStorage(
     throw new Error(`${prefix}.overwrite 必须为布尔值`);
   }
   if (preview) return;
+  if (
+    endpoint &&
+    /(?:^|\.)account_id\.r2\.cloudflarestorage\.com\.?$/.test(
+      new URL(endpoint).hostname,
+    )
+  ) {
+    throw new Error(
+      `${prefix}.endpoint 请将 ACCOUNT_ID 替换为 Cloudflare 账户 ID`,
+    );
+  }
 
   const missing: string[] = [];
   function required(key: string, description: string): string {
