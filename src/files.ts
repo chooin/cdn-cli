@@ -7,6 +7,7 @@ import type { Rule, UploadFile } from './types';
 
 // POSIX 上的反斜杠可以转义 glob 元字符，不能当成目录分隔符。
 const posix = (value: string) => value.split(path.sep).join('/');
+const escapeLiteral = (value: string) => escape(value).replace(/[{}]/g, '\\$&');
 const matcherOptions = { dot: true, nocomment: true, nonegate: true };
 
 function outside(relative: string) {
@@ -53,7 +54,7 @@ async function expand(input: string, base?: string) {
       ? await inspect(path.join(base, source))
       : undefined);
   if (!info) return { pattern: source };
-  const literal = escape(source).replace(/[{}]/g, '\\$&');
+  const literal = escapeLiteral(source);
   return info.isDirectory()
     ? { pattern: path.posix.join(literal, '**'), base: path.resolve(source) }
     : { pattern: literal, base: path.resolve(path.dirname(source)) };
@@ -91,11 +92,18 @@ async function scanRule(
     compile(rule.lastUpload, base),
   ]);
 
-  const matches = await glob(pattern, {
-    nodir: true,
-    withFileTypes: true,
-    ignore: { childrenIgnored: (entry) => entry.name === 'node_modules' },
-  });
+  // 从已知目录开始扫描，避免从盘符根目录逐级匹配 Windows 短目录名。
+  const anchor = escapeLiteral(posix(base)).replace(/\/?$/, '/');
+  const anchored = pattern.startsWith(anchor);
+  const matches = await glob(
+    anchored ? pattern.slice(anchor.length) : pattern,
+    {
+      cwd: anchored ? base : process.cwd(),
+      nodir: true,
+      withFileTypes: true,
+      ignore: { childrenIgnored: (entry) => entry.name === 'node_modules' },
+    },
+  );
   if (!matches.length) return [];
 
   // 每个目录只解析一次真实路径，同时检查文件链接和父目录链接。
@@ -113,7 +121,11 @@ async function scanRule(
     const relative = path.relative(base, from);
     if (outside(relative)) throw new Error(`文件超出上传目录：${from}`);
     const key = posix(relative);
-    const paths = [key, posix(match.relative()), posix(from)] as const;
+    const paths = [
+      key,
+      posix(path.relative(process.cwd(), from)),
+      posix(from),
+    ] as const;
     if (ignore(...paths)) continue;
 
     const dir = path.dirname(from);
