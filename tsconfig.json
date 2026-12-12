@@ -1,15 +1,16 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
-    "target": "ES6",
-    "module": "CommonJS",
-    "lib": ["ESNext", "DOM"],
+    "target": "ES2020",
+    "module": "Node16",
+    "lib": ["ES2021"],
+    "types": ["node"],
+    "strict": true,
+    "noEmitOnError": true,
     "esModuleInterop": true,
-    "moduleResolution": "node",
     "removeComments": true,
+    "rootDir": "src",
     "outDir": "lib",
-    "skipLibCheck": false
+    "skipLibCheck": true
   },
-  "exclude": ["node_modules/**/*"],
-  "include": ["src/**/*", "typings.d.ts"]
+  "include": ["src/**/*.ts"]
 }
