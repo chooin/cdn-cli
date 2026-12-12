@@ -18,6 +18,7 @@
     "bin",
     "lib/*.js",
     "templates",
+    "npm-shrinkwrap.json",
     "docs/deploy.svg"
   ],
   "scripts": {
