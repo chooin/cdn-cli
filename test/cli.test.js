@@ -216,6 +216,29 @@ test('dry-run rejects malformed endpoints without exposing their contents', (t) 
   }
 });
 
+test('OSS preview validates the service address without leaking its contents', (t) => {
+  const { configure, run } = project(t);
+  for (const options of [
+    { endpoint: 'http://oss-cn-shanghai.aliyuncs.com' },
+    { endpoint: 'https://my-site.oss-cn-shanghai.aliyuncs.com' },
+    { endpoint: 'https://oss-cn-shanghai.aliyuncs.com/assets' },
+    { endpoint: 'https://user:keep-this-private@example.org' },
+    {
+      endpoint: 'https://oss-cn-shanghai.aliyuncs.com?token=keep-this-private',
+    },
+    {
+      endpoint: 'https://oss-cn-shanghai.aliyuncs.com',
+      region: 'oss-cn-beijing',
+    },
+  ]) {
+    configure({ environments: { demo: { type: 'aliyun', ...options } } });
+    const result = run('deploy', 'demo', '--dry-run');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /endpoint/);
+    assert.doesNotMatch(result.stdout + result.stderr, /keep-this-private/);
+  }
+});
+
 test('dry-run checks option types and rejects S3 options for OSS', (t) => {
   const { configure, run } = project(t);
   for (const [type, options] of [
@@ -223,7 +246,6 @@ test('dry-run checks option types and rejects S3 options for OSS', (t) => {
     [
       'aliyun',
       {
-        endpoint: 'http://127.0.0.1:9000',
         forcePathStyle: false,
         overwrite: true,
         requestTimeoutMs: 1500,
@@ -430,8 +452,10 @@ test('YAML diagnostics explain missing fields for the selected provider', (t) =>
     const fields = ['bucket', 'accessKeyId', 'secretAccessKey'];
     const result = run('deploy', name);
     assert.notEqual(result.status, 0);
-    if (name === 'production') fields.push('region');
-    else assert.doesNotMatch(result.stderr, /environments\.testing\.region/);
+    assert.doesNotMatch(
+      result.stderr,
+      /environments\.(production|testing)\.region/,
+    );
     assert.match(result.stderr, /同名环境变量/);
     for (const key of fields) {
       assert.ok(

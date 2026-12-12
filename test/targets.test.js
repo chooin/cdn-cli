@@ -38,6 +38,11 @@ test('provides the same S3 targets in both init templates', () => {
     readFileSync(join(__dirname, '../templates/cdn.config.yaml'), 'utf8'),
   );
   assert.deepEqual(environments, yaml.environments);
+  assert.equal(environments.production.region, undefined);
+  assert.equal(
+    environments.production.endpoint,
+    'https://oss-cn-hangzhou.aliyuncs.com',
+  );
   for (const [name] of targets) {
     assert.ok(environments[name], `模板缺少 environments.${name}`);
     assert.equal(environments[name].type, 's3');

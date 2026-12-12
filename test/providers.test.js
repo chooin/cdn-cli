@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const path = require('node:path');
 const { createUploader } = require('../lib/providers');
+const { resolveStorage } = require('../lib/storage');
 
 const test = suite('providers');
 const file = {
@@ -28,7 +29,7 @@ function replace(t, prototype, method, implementation) {
 }
 test.after.each((t) => t.restore?.());
 
-test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
+function captureOss(t) {
   const Oss = require('ali-oss');
   const { initOptions } = Oss;
   let request;
@@ -44,8 +45,14 @@ test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
   replace(t, Oss, 'initOptions', (options) =>
     initOptions({ ...options, urllib }),
   );
+  return () => request;
+}
+
+test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
+  const lastRequest = captureOss(t);
   const { put } = await createUploader(aliyun);
   await put(file);
+  const request = lastRequest();
   const { authorization } = request.headers;
   assert.match(authorization, /^OSS4-HMAC-SHA256 /);
   assert.match(
@@ -63,13 +70,79 @@ test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
   });
   await internal.put(file);
   assert.equal(
-    request.url,
+    lastRequest().url,
     'https://example.oss-cn-shanghai-internal.aliyuncs.com/static/index.html',
   );
   assert.match(
-    request.headers.authorization,
+    lastRequest().headers.authorization,
     /\/cn-shanghai\/oss\/aliyun_v4_request/,
   );
+});
+
+test('OSS uses the actual endpoint and signs with the bucket region', async (t) => {
+  const lastRequest = captureOss(t);
+  const env = process.env;
+  try {
+    process.env = { ...env, region: 'oss-cn-hangzhou' };
+    for (const [endpoint, expectedHost, scope, region] of [
+      [
+        'https://oss-cn-shanghai.aliyuncs.com',
+        'example.oss-cn-shanghai.aliyuncs.com',
+        'cn-shanghai',
+      ],
+      [
+        'oss-cn-beijing-internal.aliyuncs.com',
+        'example.oss-cn-beijing-internal.aliyuncs.com',
+        'cn-beijing',
+      ],
+      [
+        'https://cn-shanghai.oss.aliyuncs.com/',
+        'example.cn-shanghai.oss.aliyuncs.com',
+        'cn-shanghai',
+      ],
+      [
+        'https://oss-accelerate.aliyuncs.com',
+        'example.oss-accelerate.aliyuncs.com',
+        'cn-shanghai',
+        'oss-cn-shanghai',
+      ],
+      ['https://uploads.example.org', 'uploads.example.org', 'cn-hangzhou'],
+    ]) {
+      const raw = { ...aliyun, region, endpoint };
+      const storage = resolveStorage('production', raw, false);
+      const { put } = await createUploader(storage);
+      await put(file);
+      const { url, headers } = lastRequest();
+      assert.equal(url, 'https://' + expectedHost + '/static/index.html');
+      assert.ok(
+        headers.authorization.includes('/' + scope + '/oss/aliyun_v4_request,'),
+        endpoint,
+      );
+    }
+  } finally {
+    process.env = env;
+  }
+});
+
+test('OSS never falls back to a guessed region for nonregional endpoints', () => {
+  const env = process.env;
+  try {
+    process.env = { ...env, region: '' };
+    for (const endpoint of [
+      'https://oss-accelerate.aliyuncs.com',
+      'https://oss-accelerate-overseas.aliyuncs.com',
+      'https://uploads.example.org',
+      'https://oss-cn-hangzhou.aliyuncs.com.example.org',
+    ]) {
+      const raw = { ...aliyun, region: undefined, endpoint };
+      assert.throws(
+        () => resolveStorage('prod', raw, false),
+        /prod\.region.*endpoint/,
+      );
+    }
+  } finally {
+    process.env = env;
+  }
 });
 
 test('OSS keeps the key, metadata and request errors', async (t) => {
