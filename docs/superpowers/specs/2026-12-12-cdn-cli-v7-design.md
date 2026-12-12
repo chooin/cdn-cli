@@ -10,7 +10,7 @@
 
 ## 命令与配置
 
-保留 `cdn init`、`cdn deploy <环境>`、`--dry-run`、`--concurrency` 和 JS、YAML 配置。保留 `debug` 作为纯本地预览。Node.js 最低版本升至 20，更新包声明、开发版本和 CI。版本号为 7.0.0，更新文档及两份模板，不自动改写用户配置。
+保留 `cdn init`、`cdn deploy <环境>`、`--dry-run`、`--concurrency` 和 JS、YAML 配置。取消 `debug` 目标类型和模板环境。本地预览统一使用 `cdn deploy <环境> --dry-run`，旧配置给出迁移说明。Node.js 最低版本升至 20，更新包声明、开发版本和 CI。随 npm 包发布 `npm-shrinkwrap.json`，锁定已在 Node.js 20 验证过的运行时依赖。版本号为 7.0.0，更新文档及两份模板，不自动改写用户配置。
 
 ```yaml
 rules:
