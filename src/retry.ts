@@ -20,6 +20,13 @@ function retryReason(cause: unknown) {
   const { name, code, status, $metadata } = cause as RequestError;
   const httpStatus = $metadata?.httpStatusCode ?? status;
   if (httpStatus && httpStatus > 0) {
+    // 服务端等待请求体超时时会返回 400，OSS 用 code，S3 用 name。
+    if (
+      httpStatus === 400 &&
+      (code === 'RequestTimeout' || name === 'RequestTimeout')
+    ) {
+      return 'HTTP 400 RequestTimeout';
+    }
     if ([408, 429, 500, 502, 503, 504].includes(httpStatus)) {
       return `HTTP ${httpStatus}`;
     }

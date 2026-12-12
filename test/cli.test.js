@@ -110,6 +110,8 @@ test('invalid deployments fail with actionable errors on stderr', (t) => {
   configure();
   check(/retry/, '--dry-run', '--retry', '1.5');
   check(/retry/, '--dry-run', '--retry', '-1');
+  check(/retry/, '--dry-run', '--retry', '');
+  check(/retry/, '--dry-run', '--retry', '  ');
 });
 
 test('dry-run preserves subdirectories, ignore, noCache and lastUpload', (t) => {
@@ -244,7 +246,7 @@ test('dry-run checks option types and rejects S3 options for OSS', (t) => {
       {
         forcePathStyle: false,
         overwrite: true,
-        requestTimeoutMs: 1500,
+        requestTimeoutMs: -1,
       },
     ],
   ]) {

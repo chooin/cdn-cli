@@ -37,6 +37,7 @@ export interface OssStorage extends StorageCredentials {
   type: 'aliyun';
   endpoint?: string;
   cname?: boolean;
+  requestTimeoutMs?: number;
 }
 
 export type Storage = OssStorage | S3Storage;

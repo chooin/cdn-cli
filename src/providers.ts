@@ -21,6 +21,7 @@ export async function createUploader(
     internal: !storage.endpoint && region.endsWith('-internal'),
     accessKeyId,
     accessKeySecret: storage.secretAccessKey,
+    timeout: storage.requestTimeoutMs ?? 60_000,
     authorizationV4: true,
     secure: true,
   });

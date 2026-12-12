@@ -36,8 +36,8 @@ function captureOss(t, respond) {
   let request;
   // 只替换网络传输，让 SDK 按真实上传流程生成签名。
   const urllib = {
-    async request(url, { headers, stream }) {
-      request = { url, headers, body: await buffer(stream) };
+    async request(url, { headers, stream, timeout }) {
+      request = { url, headers, timeout, body: await buffer(stream) };
       if (respond) return respond(request);
       return { status: 200, res: { status: 200 } };
     },
@@ -53,6 +53,7 @@ test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
   const { put } = await createUploader(aliyun);
   await put(file);
   const request = lastRequest();
+  assert.equal(request.timeout, 60_000);
   const { authorization } = request.headers;
   assert.match(authorization, /^OSS4-HMAC-SHA256 /);
   assert.match(
@@ -170,6 +171,39 @@ test('OSS reopens the file after a response timeout and a gateway failure', asyn
     assert.match(headers.authorization, /^OSS4-HMAC-SHA256 /);
     assert.deepEqual(body, contents);
   }
+});
+
+test('OSS applies the configured timeout on all three attempts', async (t) => {
+  const timeouts = [];
+  captureOss(t, ({ timeout }) => {
+    timeouts.push(timeout);
+    throw Object.assign(new Error('Connect timeout'), {
+      name: 'ConnectionTimeoutError',
+      status: -2,
+    });
+  });
+  const storage = resolveStorage(
+    'production',
+    { ...aliyun, requestTimeoutMs: 300_000 },
+    false,
+  );
+  const { put } = await createUploader(storage);
+  await assert.rejects(put(file), { name: 'ConnectionTimeoutError' });
+  assert.deepEqual(timeouts, [300_000, 300_000, 300_000]);
+});
+
+test('OSS retries a 400 only for RequestTimeout', async (t) => {
+  let attempts = 0;
+  captureOss(t, () => {
+    const code = ++attempts === 1 ? 'RequestTimeout' : 'InvalidArgument';
+    return {
+      status: 400,
+      data: Buffer.from(`<Error><Code>${code}</Code></Error>`),
+    };
+  });
+  const { put } = await createUploader(aliyun);
+  await assert.rejects(put(file), { code: 'InvalidArgument' });
+  assert.equal(attempts, 2);
 });
 
 test('OSS respects the retry limit and stops immediately on a 403', async (t) => {

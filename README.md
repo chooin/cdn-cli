@@ -68,7 +68,7 @@ npx cdn-cli deploy production
 
 ### 上传重试（7.1.0 起）
 
-OSS 和 S3 遇到超时、临时网络错误或 HTTP 408、429、500、502、503、504 时，默认只对失败的文件重试 **2 次**（含首次共 3 次）。每次重试都会重新读取文件，保留缓存设置和写入条件。HTTP 403、412 等错误不会重试。
+OSS 和 S3 遇到超时（包括 HTTP 400 `RequestTimeout`）、临时网络错误或 HTTP 408、429、500、502、503、504 时，默认只对失败的文件重试 **2 次**（含首次共 3 次）。每次重试都会重新读取文件，保留缓存设置和写入条件。HTTP 403、412 等错误不会重试。
 
 在配置文件顶层设置 `retry: 3`，或用 `npx cdn-cli deploy production --retry 3` 覆盖本次发布的重试次数。设为 `0` 可关闭重试。
 
@@ -117,6 +117,7 @@ OSS 和 S3 遇到超时、临时网络错误或 HTTP 408、429、500、502、503
 - 能从地址推断地域时，CLI 忽略环境变量 `region`。如果配置文件中的 `region` 与地址冲突，删除该字段或修正地址。
 - 使用[传输加速](https://help.aliyun.com/zh/oss/user-guide/transfer-acceleration)或[已绑定到桶的自定义域名](https://help.aliyun.com/en/oss/developer-reference/use-custom-domain-names)时，通过配置或环境变量指定桶的实际地域，例如 `region: oss-cn-shanghai`。自定义域名不会再拼接桶名。
 - 也可以省略 `endpoint`，只填 `region`，例如 `oss-cn-shanghai` 或 `oss-cn-shanghai-internal`。
+- OSS 默认连接和响应超时各为 60 秒。响应计时包含上传文件的时间。如果大文件每次都在 60 秒后超时，可在对应环境中设置 `requestTimeoutMs: 300000`，将两个时限都调为 5 分钟。
 
 ### Amazon S3 和兼容服务
 
@@ -136,7 +137,7 @@ OSS 和 S3 遇到超时、临时网络错误或 HTTP 408、429、500、502、503
 
 要防止覆盖，在 S3 环境中设置 `overwrite: false`。每次 [PUT](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 都会带上 `If-None-Match: *`。**服务端必须支持条件写入**，否则仍可能覆盖。
 
-如果收到 **HTTP 412**，说明目标对象已存在。即使内容相同，本次上传也会中止。重试时可换用新的 `to` 前缀。若要持续更新 `index.html`，需允许覆盖。
+如果收到 **HTTP 412**，说明目标对象已存在。即使内容相同，本次上传也会中止。如果首次写入已成功但响应超时，自动重试也可能收到 412，请先核对桶内文件。重新发布时可换用新的 `to` 前缀。若要持续更新 `index.html`，需允许覆盖。
 
 <details>
 <summary>S3 寻址与超时</summary>

@@ -33,7 +33,7 @@ export async function run() {
     .option(
       '--retry <count>',
       '每个文件的最大重试次数，默认 2，设为 0 关闭重试',
-      Number,
+      (value: string) => (value.trim() ? Number(value) : NaN),
     )
     .action(async (name: string, options: DeployOptions) => {
       const { deploy } = await import('./index.js');
