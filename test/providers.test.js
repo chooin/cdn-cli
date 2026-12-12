@@ -7,7 +7,7 @@ const { resolveStorage } = require('../lib/storage');
 
 const test = suite('providers');
 const file = {
-  from: path.resolve(__dirname, '../example/data/index.html'),
+  from: path.join(__dirname, 'fixtures/site/index.html'),
   to: 'static/index.html',
   isNoCache: true,
   isLastUpload: false,

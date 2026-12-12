@@ -163,7 +163,7 @@ test('signs requests with the host, path and region for each target', async () =
       const uploader = await createUploader(resolveStorage(name, raw, false));
       try {
         await uploader.put({
-          from: join(__dirname, '../example/data/test.js'),
+          from: join(__dirname, 'fixtures/site/test.js'),
           to: 'app.js',
           isNoCache: false,
           isLastUpload: false,

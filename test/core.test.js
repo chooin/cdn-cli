@@ -5,15 +5,18 @@ const { setImmediate } = require('node:timers/promises');
 const { scanFiles } = require('../lib/files');
 const { uploadFiles } = require('../lib/upload');
 
+const site = 'test/fixtures/site';
+
 test('single files, nested globs and directory filters use normalized keys', async () => {
+  const nested = `${site}/abc`;
   const files = await scanFiles([
     { from: 'README.md', to: '.' },
     {
-      from: 'example/data/**/*.js',
+      from: `${site}/**/*.js`,
       to: '\\static\\js',
-      ignore: ['example/data/abc'],
+      ignore: [nested],
     },
-    { from: 'example/data/abc', to: '/nested/', noCache: ['example/data/abc'] },
+    { from: nested, to: '/nested/', noCache: [nested] },
   ]);
   assert.deepEqual(files.map((file) => file.to).sort(), [
     'README.md',
@@ -29,8 +32,8 @@ test('single files, nested globs and directory filters use normalized keys', asy
 
 test('overlapping rules merge flags for the same file and reject conflicting sources', async () => {
   const files = await scanFiles([
-    { from: 'example/data', to: '.', noCache: ['**/*.html'] },
-    { from: 'example/data/index.html', to: '/', lastUpload: ['**/*.html'] },
+    { from: site, to: '.', noCache: ['**/*.html'] },
+    { from: `${site}/index.html`, to: '/', lastUpload: ['**/*.html'] },
   ]);
   assert.equal(files.length, 5);
   const index = files.find((file) => file.to === 'index.html');
@@ -38,8 +41,8 @@ test('overlapping rules merge flags for the same file and reject conflicting sou
 
   await assert.rejects(
     scanFiles([
-      { from: 'example/data/test.abc.js', to: '.' },
-      { from: 'example/data/abc/test.abc.js', to: '/' },
+      { from: `${site}/test.abc.js`, to: '.' },
+      { from: `${site}/abc/test.abc.js`, to: '/' },
     ]),
     /冲突.*test\.abc\.js/,
   );
