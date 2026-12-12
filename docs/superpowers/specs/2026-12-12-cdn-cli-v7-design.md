@@ -54,3 +54,7 @@ environments:
 ## 接口参考
 
 参考[阿里云 OSS V4 升级说明](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)、[S3 PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)、[腾讯云 COS 接入配置](https://cloud.tencent.com/document/practice/436/41284)和[七牛云 S3 服务域名](https://developer.qiniu.com/kodo/4088/s3-access-domainname)。
+
+## 四个 S3 服务示例
+
+JS 和 YAML 模板都提供 `aws`、`r2`、`minio`、`tos`。这些是可重命名的环境，均复用 `type: s3`。直接运行 `cdn deploy <环境名> --dry-run` 可预览文件，正式发布前填写桶名、凭证和对应地域。R2 需要把账户 ID 占位符替换为实际值，未替换时禁止上传。MinIO 使用本地路径式地址，TOS 使用地域对应的公网 S3 地址。测试用 SDK 构造完整的签名请求并在传输前截获，校验域名、对象路径和签名地域，全程不连接云端。
