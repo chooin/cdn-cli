@@ -33,7 +33,13 @@ export interface S3Storage extends StorageCredentials {
   requestTimeoutMs?: number;
 }
 
-export type Storage = (StorageCredentials & { type: 'aliyun' }) | S3Storage;
+export interface OssStorage extends StorageCredentials {
+  type: 'aliyun';
+  endpoint?: string;
+  cname?: boolean;
+}
+
+export type Storage = OssStorage | S3Storage;
 
 export type Target = Storage['type'];
 

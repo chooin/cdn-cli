@@ -58,6 +58,7 @@ function cdn(...args) {
 async function verifyOss(requireInstalled) {
   const OSS = requireInstalled('ali-oss');
   const { createUploader } = requireInstalled('./lib/providers');
+  const { resolveStorage } = requireInstalled('./lib/storage');
   const { initOptions } = OSS;
   let request;
   // 使用安装包内的 SDK 签名，在传输前截获请求。
@@ -73,13 +74,18 @@ async function verifyOss(requireInstalled) {
   };
   try {
     OSS.initOptions = (options) => initOptions({ ...options, urllib });
-    const client = await createUploader({
-      type: 'aliyun',
-      region: 'oss-cn-shanghai',
-      bucket: 'test-bucket',
-      accessKeyId: 'test-key',
-      secretAccessKey: 'test-secret',
-    });
+    const storage = resolveStorage(
+      'production',
+      {
+        type: 'aliyun',
+        endpoint: 'https://oss-cn-shanghai.aliyuncs.com',
+        bucket: 'test-bucket',
+        accessKeyId: 'test-key',
+        secretAccessKey: 'test-secret',
+      },
+      false,
+    );
+    const client = await createUploader(storage);
     await client.put({
       from: path.join(dir, 'dist/app.js'),
       to: 'assets/app.js',

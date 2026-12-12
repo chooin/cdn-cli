@@ -12,7 +12,9 @@ export async function createUploader(storage: Storage): Promise<Uploader> {
   const client = new OSS({
     bucket,
     region: region.replace(/-internal$/, ''),
-    internal: region.endsWith('-internal'),
+    endpoint: storage.endpoint,
+    cname: storage.cname,
+    internal: !storage.endpoint && region.endsWith('-internal'),
     accessKeyId,
     accessKeySecret: storage.secretAccessKey,
     authorizationV4: true,

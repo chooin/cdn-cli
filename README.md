@@ -20,7 +20,7 @@ v7 要求 Node.js 20 或更高版本，建议使用 Node.js 22 或 24。当前�
 npx cdn-cli init --format yaml
 ```
 
-编辑 `cdn.config.yaml`，填写要发布的环境。以下示例把 `dist/` 下的文件上传到桶的根目录。
+编辑 `cdn.config.yaml`，把 `bucket` 和 `endpoint` 换成实际桶名和服务地址。下面两个环境都能从地址推断地域，会把 `dist/` 下的文件上传到桶的根目录。
 
 ```yaml
 rules:
@@ -34,7 +34,7 @@ environments:
   production:
     type: aliyun
     bucket: my-site
-    region: oss-cn-hangzhou
+    endpoint: https://oss-cn-hangzhou.aliyuncs.com
   staging:
     type: s3
     bucket: my-site-1250000000
@@ -58,14 +58,38 @@ npx cdn-cli deploy production
 
 `environments` 按名称配置目标，名称对应 `deploy` 参数。CLI 只校验选中的环境，`type` 必填，选择 `aliyun` 或 `s3`。
 
-正式上传需要 `bucket`、`accessKeyId` 和 `secretAccessKey`。这三个字段和 `region` 优先读取配置，留空或省略时读取同名环境变量。建议通过终端或 CI 密钥管理提供密钥。`domain` 可选，也可通过同名环境变量设置，仅用于显示资源地址。
+正式上传需要 `bucket`、`accessKeyId` 和 `secretAccessKey`。这三个字段优先读取配置，留空或省略时读取同名环境变量。建议通过终端或 CI 密钥管理提供密钥。`endpoint` 决定上传地址，`domain` 只影响日志显示，可通过同名环境变量设置。
 
-- **阿里云 OSS** 使用 HTTPS 和 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)。`region` 必填，例如 `oss-cn-hangzhou`。内网可填 `oss-cn-hangzhou-internal`，签名仍使用 `cn-hangzhou`。加速域名 `oss-accelerate` 不能代替桶的地域。
-- **S3** 使用 AWS SigV4，`region` 可省略。当配置和同名环境变量均未指定时，CLI 从标准 S3 端点推断 AWS、腾讯云 COS、七牛云和火山引擎 TOS 的地域。R2 使用 `auto`。未指定端点或无法识别时默认 `us-east-1`。其他地域的 AWS 桶或自建服务请显式填写 `region`。
+### 阿里云 OSS
+
+`type: aliyun` 使用 HTTPS 和 [OSS V4 签名](https://help.aliyun.com/zh/oss/developer-reference/guidelines-for-upgrading-v1-signatures-to-v4-signatures/)。从[地域和访问域名表](https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints)复制桶所在地域的服务地址到 `endpoint`，**不要包含桶名或文件路径**。也可只填域名，CLI 会补上 `https://`。
+
+以上海为例，下面三种地址都可以省略 `region`。CLI 使用原地址上传，签名地域均为 `cn-shanghai`。
+
+| 网络 | `endpoint`                                      |
+| ---- | ----------------------------------------------- |
+| 公网 | `https://oss-cn-shanghai.aliyuncs.com`          |
+| 内网 | `https://oss-cn-shanghai-internal.aliyuncs.com` |
+| 双栈 | `https://cn-shanghai.oss.aliyuncs.com`          |
+
+能从地址推断地域时，CLI 忽略环境变量 `region`。如果配置文件中另填的 `region` 与地址冲突，预览和发布都会提示修正。
+
+[传输加速地址](https://help.aliyun.com/zh/oss/user-guide/transfer-acceleration)和[已绑定到桶的自定义域名](https://help.aliyun.com/en/oss/developer-reference/use-custom-domain-names)无法推断地域，需在配置中补充 `region` 或设置同名环境变量。自定义域名会直接用于上传，CLI 不再拼接桶名。
+
+```yaml
+environments:
+  accelerated:
+    type: aliyun
+    bucket: my-site
+    endpoint: https://oss-accelerate.aliyuncs.com
+    region: oss-cn-shanghai
+```
+
+已有配置只填 `region` 时仍可继续使用，例如 `oss-cn-shanghai` 或 `oss-cn-shanghai-internal`。
 
 ### S3 地址和上传选项
 
-以下选项仅适用于 `type: s3`。
+`type: s3` 使用 AWS SigV4。`region` 优先读取配置，再读取同名环境变量。两者都未指定时，CLI 从标准 S3 端点推断 AWS、腾讯云 COS、七牛云和火山引擎 TOS 的地域。R2 使用 `auto`。未指定端点或无法识别时默认 `us-east-1`。其他地域的 AWS 桶或自建服务请显式填写 `region`。
 
 - `endpoint` 省略时使用 AWS 对应地域的地址。兼容服务需填写其 S3 地址，使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。CLI 忽略 `AWS_ENDPOINT_URL_S3`、`AWS_ENDPOINT_URL` 和 AWS 共享配置中的端点设置。指定自定义端点时也忽略宿主机的 FIPS 和双栈端点设置。
 - `forcePathStyle` 默认为 `false`，服务要求路径式寻址时设为 `true`。
@@ -110,7 +134,7 @@ npx cdn-cli deploy tos --dry-run
 
 | 旧配置                                               | v7 写法                                                                                       |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 阿里云 OSS `type: aliyun`，`accessKeySecret`         | 保留 `type: aliyun`，密钥改为 `secretAccessKey`，`region` 填原生 OSS 地域 ID                  |
+| 阿里云 OSS `type: aliyun`，`accessKeySecret`         | 保留 `type: aliyun`，密钥改为 `secretAccessKey`。推荐用 OSS 地域级 `endpoint` 替代 `region`   |
 | 腾讯云 COS `type: tencent`，`secretId` / `secretKey` | 改用 `type: s3` 和 `accessKeyId` / `secretAccessKey`，填写 COS 地域、S3 端点和带 APPID 的桶名 |
 | 七牛云 Kodo `type: qiniu`，`accessKey` / `secretKey` | 改用 `type: s3` 和 `accessKeyId` / `secretAccessKey`，核对 S3 空间名、地域和端点              |
 | 七牛云默认只新增文件                                 | v7 默认覆盖同名对象。需要只新增时，先确认端点支持条件写入，再设 `overwrite: false`            |

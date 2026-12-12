@@ -18,14 +18,15 @@ module.exports = {
     production: {
       type: 'aliyun',
       bucket: '', // 必填，OSS 存储桶名称
-      region: '', // 必填，桶所在地域，例如 oss-cn-hangzhou
+      endpoint: 'https://oss-cn-hangzhou.aliyuncs.com', // 替换为桶所在地域的 OSS 服务地址，不含桶名
+      // 公网、内网和双栈地址自动推断地域。加速或自定义域名需补充 region。
       accessKeyId: '', // 必填，阿里云访问密钥 ID
       secretAccessKey: '', // 必填，与 accessKeyId 配对的访问密钥
     },
     testing: {
       type: 's3',
       bucket: '', // 必填，S3 存储桶名称
-      // region: 'us-east-1', // 可选，按端点推断，未识别时用 us-east-1
+      // 可选，region 按端点推断，未识别时用 us-east-1
       accessKeyId: '', // 必填，访问密钥 ID
       secretAccessKey: '', // 必填，与 accessKeyId 配对的访问密钥
       // endpoint: 'http://127.0.0.1:9000', // 可选，省略时使用 AWS S3 区域地址
@@ -35,7 +36,7 @@ module.exports = {
     },
     aws: {
       type: 's3',
-      // region: 'ap-southeast-1', // 桶不在 us-east-1 时填写实际地域
+      // 桶不在 us-east-1 时，用 region 指定实际地域
       bucket: '', // 填写桶名
     },
     r2: {
@@ -45,7 +46,7 @@ module.exports = {
     },
     minio: {
       type: 's3',
-      // region: 'us-east-1', // 可选，按 MinIO 部署填写地域
+      // 部署地域不是 us-east-1 时，用 region 指定实际地域
       endpoint: 'http://127.0.0.1:9000', // 按部署填写地址
       forcePathStyle: true,
       bucket: '', // 填写桶名

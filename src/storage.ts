@@ -1,4 +1,4 @@
-import type { Config, Storage } from './types';
+import type { Config, Storage, Target } from './types';
 
 const legacyCredentials = {
   accessKey: 'accessKeyId',
@@ -6,6 +6,48 @@ const legacyCredentials = {
   accessKeySecret: 'secretAccessKey',
   secretKey: 'secretAccessKey',
 };
+
+function normalizeEndpoint(value: unknown, type: Target, prefix: string) {
+  if (value === undefined) return;
+  if (type === 'aliyun') {
+    // OSS SDK 会忽略 URL 中的路径，且显式协议优先于 secure，须在此校验。
+    if (
+      typeof value === 'string' &&
+      /^(?:https:\/\/)?(?:[a-z0-9-]+\.)+[a-z0-9-]+\.?(?::\d+)?\/?$/i.test(value)
+    ) {
+      const address = /^https:\/\//i.test(value) ? value : 'https://' + value;
+      if (URL.canParse(address)) return new URL(address).origin;
+    }
+    throw new Error(
+      `${prefix}.endpoint 请填写 OSS 的 HTTPS 地址或域名，不要包含路径、凭据、查询参数或片段`,
+    );
+  }
+  // URL 解析会容许空凭据、空查询或额外的斜杠，先检查原始地址。
+  if (
+    typeof value !== 'string' ||
+    !/^https?:\/\/[^/?#\\@\s]+(?:\/[^?#\\\s]*)?$/i.test(value) ||
+    !URL.canParse(value)
+  ) {
+    throw new Error(
+      `${prefix}.endpoint 必须是带主机的 HTTP 或 HTTPS 地址，且不能包含凭据、查询参数或片段`,
+    );
+  }
+  return value;
+}
+
+function ossAddress(host: string, prefix: string) {
+  const cname = !host.endsWith('.aliyuncs.com');
+  const match =
+    /^oss-([a-z0-9-]+)\.aliyuncs\.com$/.exec(host) ??
+    /^([a-z0-9-]+)\.oss\.aliyuncs\.com$/.exec(host);
+  if (!cname && !match && host !== 'oss.aliyuncs.com') {
+    throw new Error(`${prefix}.endpoint 请填写不含桶名的 OSS 服务域名`);
+  }
+  // 内网后缀不参与签名。加速端点和自定义域名不携带桶的地域。
+  const id = match?.[1].replace(/-internal$/, '');
+  const region = id && /^[a-z]{2}-/.test(id) ? 'oss-' + id : undefined;
+  return { cname, region };
+}
 
 // 只从已知服务的主机名提取签名地域，任意自建域名和路径都不参与猜测。
 function s3Region(host: string): string {
@@ -53,10 +95,11 @@ export function resolveStorage(
     }
   }
 
-  const { endpoint, forcePathStyle, overwrite, requestTimeoutMs } = raw;
+  const { forcePathStyle, overwrite, requestTimeoutMs } = raw;
+  const endpoint = normalizeEndpoint(raw.endpoint, type, prefix);
+  const host = endpoint ? new URL(endpoint).hostname.replace(/\.$/, '') : '';
   if (type === 'aliyun') {
     for (const [key, value] of Object.entries({
-      endpoint,
       forcePathStyle,
       overwrite,
       requestTimeoutMs,
@@ -65,17 +108,6 @@ export function resolveStorage(
         throw new Error(`${prefix}.${key} 仅适用于 s3`);
       }
     }
-  }
-  // URL 解析会容许空凭据、空查询或额外的斜杠，先检查原始地址。
-  if (
-    endpoint !== undefined &&
-    (typeof endpoint !== 'string' ||
-      !/^https?:\/\/[^/?#\\@\s]+(?:\/[^?#\\\s]*)?$/i.test(endpoint) ||
-      !URL.canParse(endpoint))
-  ) {
-    throw new Error(
-      `${prefix}.endpoint 必须是带主机的 HTTP 或 HTTPS 地址，且不能包含凭据、查询参数或片段`,
-    );
   }
   if (forcePathStyle !== undefined && typeof forcePathStyle !== 'boolean') {
     throw new Error(`${prefix}.forcePathStyle 必须为布尔值`);
@@ -97,9 +129,23 @@ export function resolveStorage(
   if (raw.region != null && typeof raw.region !== 'string') {
     throw new Error(`${prefix}.region 必须为字符串`);
   }
+  const oss =
+    type === 'aliyun' && endpoint ? ossAddress(host, prefix) : undefined;
+  const explicitRegion = raw.region?.trim();
+  if (
+    oss?.region &&
+    explicitRegion &&
+    explicitRegion.replace(/-internal$/, '') !== oss.region
+  ) {
+    throw new Error(
+      `${prefix}.region 与 endpoint 的地域不一致，请删除 region 或核对地址`,
+    );
+  }
   if (preview) return;
-  const host = endpoint ? new URL(endpoint).hostname.replace(/\.$/, '') : '';
-  if (/(?:^|\.)account_id\.r2\.cloudflarestorage\.com$/.test(host)) {
+  if (
+    type === 's3' &&
+    /(?:^|\.)account_id\.r2\.cloudflarestorage\.com$/.test(host)
+  ) {
     throw new Error(
       `${prefix}.endpoint 请将 ACCOUNT_ID 替换为 Cloudflare 账户 ID`,
     );
@@ -117,9 +163,16 @@ export function resolveStorage(
     return '';
   }
 
-  const configuredRegion = raw.region?.trim() || process.env.region?.trim();
+  const configuredRegion =
+    oss?.region || explicitRegion || process.env.region?.trim();
   const region = configuredRegion || (type === 's3' ? s3Region(host) : '');
-  if (!region) missing.push(`  ${prefix}.region（存储桶所在地域）`);
+  if (!region) {
+    missing.push(
+      oss
+        ? `  ${prefix}.region（无法从 endpoint 推断，请填写桶所在地域，例如 oss-cn-shanghai）`
+        : `  ${prefix}.endpoint（请填写 OSS 地址，也可使用 region 指定地域）`,
+    );
+  }
   if (type === 'aliyun' && /^oss-accelerate(?:-|$)/.test(region)) {
     throw new Error(
       `${prefix}.region 请填写桶的实际地域，例如 oss-cn-hangzhou，不能使用加速域名`,
@@ -141,7 +194,9 @@ export function resolveStorage(
       )}`,
     );
   }
-  if (type === 'aliyun') return { type, ...credentials };
+  if (type === 'aliyun') {
+    return { type, ...credentials, ...(oss && { endpoint, cname: oss.cname }) };
+  }
 
   return {
     type,
