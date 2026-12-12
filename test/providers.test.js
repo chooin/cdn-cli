@@ -1,5 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const path = require('node:path');
 const { createUploader } = require('../lib/providers');
 
@@ -9,6 +10,13 @@ const file = {
   to: 'static/index.html',
   isNoCache: true,
   isLastUpload: false,
+};
+const aliyun = {
+  type: 'aliyun',
+  bucket: 'example',
+  region: 'oss-cn-shanghai',
+  accessKeyId: 'test',
+  accessKeySecret: 'test',
 };
 
 function replace(t, prototype, method, implementation) {
@@ -20,15 +28,37 @@ function replace(t, prototype, method, implementation) {
 }
 test.after.each((t) => t.restore?.());
 
+test('OSS signs HTTPS uploads with V4 for the configured region', async (t) => {
+  const Oss = require('ali-oss');
+  const { initOptions } = Oss;
+  let request;
+  // 只替换网络传输，让 SDK 按真实上传流程生成签名。
+  const urllib = {
+    async request(url, { headers, stream }) {
+      request = { url, headers };
+      stream.resume();
+      await once(stream, 'end');
+      return { status: 200, res: { status: 200 } };
+    },
+  };
+  replace(t, Oss, 'initOptions', (options) =>
+    initOptions({ ...options, urllib }),
+  );
+  const put = await createUploader(aliyun);
+  await put(file);
+  assert.match(
+    request.headers.authorization,
+    /^OSS4-HMAC-SHA256 Credential=test\/\d{8}\/cn-shanghai\/oss\/aliyun_v4_request,Signature=[a-f0-9]{64}$/,
+  );
+  assert.equal(
+    request.url,
+    'https://example.oss-cn-shanghai.aliyuncs.com/static/index.html',
+  );
+});
+
 test('OSS keeps the key, metadata and request errors', async (t) => {
   const Oss = require('ali-oss');
-  const put = await createUploader({
-    type: 'aliyun',
-    bucket: 'example',
-    region: 'oss-cn-hangzhou',
-    accessKeyId: 'test',
-    accessKeySecret: 'test',
-  });
+  const put = await createUploader(aliyun);
   let status = 200;
   replace(t, Oss.prototype, 'put', async (key, from, options) => {
     assert.equal(key, file.to);

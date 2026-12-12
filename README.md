@@ -18,7 +18,7 @@
 npx cdn-cli init --format yaml
 ```
 
-编辑 `cdn.config.yaml`。下面以阿里云 OSS 为例，把 `dist/` 下的文件上传到存储桶根目录。请替换桶名和地域，密钥通过环境变量传入。
+编辑 `cdn.config.yaml`。下面以阿里云 OSS 为例，把 `dist/` 下的文件上传到存储桶根目录。OSS 上传默认使用 HTTPS 和 V4 签名。请替换桶名和地域，密钥通过环境变量传入。
 
 ```yaml
 rules:

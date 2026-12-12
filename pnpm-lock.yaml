@@ -8,8 +8,8 @@ importers:
   .:
     dependencies:
       ali-oss:
-        specifier: ^6.16.0
-        version: 6.17.1(supports-color@7.2.0)
+        specifier: ^6.23.0
+        version: 6.23.0(supports-color@7.2.0)
       commander:
         specifier: ^10.0.0
         version: 10.0.0
@@ -33,8 +33,8 @@ importers:
         version: 2.9.1
     devDependencies:
       '@types/ali-oss':
-        specifier: ^6.16.7
-        version: 6.16.7
+        specifier: ^6.23.5
+        version: 6.23.5
       '@types/node':
         specifier: ^16.18.0
         version: 16.18.126
@@ -55,10 +55,10 @@ importers:
         version: 0.5.6
 
 packages:
-  '@types/ali-oss@6.16.7':
+  '@types/ali-oss@6.23.5':
     resolution:
       {
-        integrity: sha512-o3jORqeXEgooIkOfXk1r77BaIZtPHaPRJvTus/yvFDrjRVt65POGalmt9w72d1amGq39mag/t7Rd99MLs3nasw==,
+        integrity: sha512-91ZBFLUaqy2lBFKrhvggv40euT5T3/xx4x0/+NKjqPTDOqscnimSFQnZwdjSMa036ESO58TPQsrYAPbRGe3EaQ==,
       }
 
   '@types/minimatch@3.0.5':
@@ -94,10 +94,10 @@ packages:
       }
     engines: { node: '>= 8.0.0' }
 
-  ali-oss@6.17.1:
+  ali-oss@6.23.0:
     resolution:
       {
-        integrity: sha512-v2oT3UhSJTH/LrsscVvi7iEGrnundydNaFzpYAKatqOl4JNcBV4UiwtlJU+ZHLys040JH2k+CutznA0GoE+P2w==,
+        integrity: sha512-FipRmyd16Pr/tEey/YaaQ/24Pc3HEpLM9S1DRakEuXlSLXNIJnu1oJtHM53eVYpvW3dXapSjrip3xylZUTIZVQ==,
       }
     engines: { node: '>=8' }
 
@@ -343,11 +343,12 @@ packages:
         integrity: sha512-GODcnWq3YGoTnygPfi02ygEiRxqUxpJwuRHjdhJYuxpcZmDq4rjBiXYmbCCzStxo176ixfLT6i4NPwQooRySnw==,
       }
 
-  debug@2.6.9:
+  debug@4.4.3:
     resolution:
       {
-        integrity: sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA==,
+        integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==,
       }
+    engines: { node: '>=6.0' }
     peerDependencies:
       supports-color: '*'
     peerDependenciesMeta:
@@ -566,13 +567,6 @@ packages:
         integrity: sha512-0fzj9JxOLfJ+XGLhR8ze3unN0KZCgZwiSSDz168VERjK8Wl8kVSdcu2kspd4s4wtAa1y/qrVRiAA0WclVsu0ng==,
       }
 
-  glob@7.2.3:
-    resolution:
-      {
-        integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==,
-      }
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
-
   glob@9.3.1:
     resolution:
       {
@@ -657,13 +651,6 @@ packages:
         integrity: sha512-MAb38BcSbH0eHNBxn7ql2NH/kX33OkB3lZ1BNdh7ENeRChHTYsTvWrMubiIAMNS2llXEEgZ1MUOBtXChP3kaFQ==,
       }
     engines: { node: '>= 4' }
-
-  inflight@1.0.6:
-    resolution:
-      {
-        integrity: sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==,
-      }
-    deprecated: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
 
   inherits@2.0.4:
     resolution:
@@ -765,18 +752,18 @@ packages:
       }
     engines: { node: '>=6' }
 
-  ko-sleep@1.1.4:
-    resolution:
-      {
-        integrity: sha512-s05WGpvvzyTuRlRE8fM7ru2Z3O+InbJuBcckTWKg2W+2c1k6SnFa3IfiSSt0/peFrlYAXgNoxuJWWVNmWh+K/A==,
-      }
-
   locate-path@5.0.0:
     resolution:
       {
         integrity: sha512-t7hw9pI+WvuwNJXwk5zVHpyhIqzg2qTlklJOf0mVxGSbe3Fp2VieZcduNYjaLDoy6p9uGpQEGWG87WpMKlNq8g==,
       }
     engines: { node: '>=8' }
+
+  lodash@4.18.1:
+    resolution:
+      {
+        integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==,
+      }
 
   lru-cache@7.18.3:
     resolution:
@@ -879,12 +866,6 @@ packages:
       }
     engines: { node: '>=4' }
 
-  ms@2.0.0:
-    resolution:
-      {
-        integrity: sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A==,
-      }
-
   ms@2.1.3:
     resolution:
       {
@@ -897,13 +878,6 @@ packages:
         integrity: sha512-lDmx79y1z6i7RNx0ZGCPq1bzJ6ZoDDKbvh7jxr9SJcWLkShMzXrHbYVpTdnhNM5MXpDUxCQ4DgqVttVXlBgiBQ==,
       }
     engines: { node: '>=8' }
-
-  mz-modules@2.1.0:
-    resolution:
-      {
-        integrity: sha512-sjk8lcRW3vrVYnZ+W+67L/2rL+jbO5K/N6PFGIcLWTiYytNr22Ah9FDXFs+AQntTM1boZcoHi5qS+CV1seuPog==,
-      }
-    engines: { node: '>=6.0.0' }
 
   mz@2.7.0:
     resolution:
@@ -1001,13 +975,6 @@ packages:
         integrity: sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w==,
       }
     engines: { node: '>=8' }
-
-  path-is-absolute@1.0.1:
-    resolution:
-      {
-        integrity: sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg==,
-      }
-    engines: { node: '>=0.10.0' }
 
   path-key@3.1.1:
     resolution:
@@ -1122,14 +1089,6 @@ packages:
       {
         integrity: sha512-KigOCHcocU3XODJxsu8i/j8T9tzT4adHiecwORRQ0ZZFcp7ahwXuRU1m+yuO90C5ZUyGeGfocHDI14M3L3yDAQ==,
       }
-
-  rimraf@2.7.1:
-    resolution:
-      {
-        integrity: sha512-uWjbaKIK3T1OSVptzX7Nl6PvQ3qAGtKEtVRjRuazjfL3Bx5eI409VZSqgND+4UNnmzLVdPj9FqFJNPqBZFve4w==,
-      }
-    deprecated: Rimraf versions prior to v4 are no longer supported
-    hasBin: true
 
   sade@1.8.1:
     resolution:
@@ -1415,10 +1374,10 @@ packages:
         integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==,
       }
 
-  xml2js@0.4.23:
+  xml2js@0.6.2:
     resolution:
       {
-        integrity: sha512-ySPiMjM0+pLDftHgXY4By0uswI3SPKLDw/i3UXbnO8M/p28zqexCUoPmQFrYD+/1BzhGJSs2i1ERWKJAtiLrug==,
+        integrity: sha512-T4rieHaC1EXcES0Kxxj4JWgaUQHDk+qwHcYOCFHfiwKz7tOVPLq7Hjq9dM1WCMhylqMEfP7hMcOIChvotiZegA==,
       }
     engines: { node: '>=4.0.0' }
 
@@ -1445,7 +1404,7 @@ packages:
     hasBin: true
 
 snapshots:
-  '@types/ali-oss@6.16.7': {}
+  '@types/ali-oss@6.23.5': {}
 
   '@types/minimatch@3.0.5': {}
 
@@ -1461,14 +1420,14 @@ snapshots:
     dependencies:
       humanize-ms: 1.2.1
 
-  ali-oss@6.17.1(supports-color@7.2.0):
+  ali-oss@6.23.0(supports-color@7.2.0):
     dependencies:
       address: 1.2.2
       agentkeepalive: 3.5.3
       bowser: 1.9.4
       copy-to: 2.0.1
       dateformat: 2.2.0
-      debug: 2.6.9(supports-color@7.2.0)
+      debug: 4.4.3(supports-color@7.2.0)
       destroy: 1.2.0
       end-or-error: 1.0.1
       get-ready: 1.0.0
@@ -1476,17 +1435,18 @@ snapshots:
       is-type-of: 1.4.0
       js-base64: 2.6.4
       jstoxml: 2.2.9
+      lodash: 4.18.1
       merge-descriptors: 1.0.3
       mime: 2.6.0
-      mz-modules: 2.1.0
       platform: 1.3.6
       pump: 3.0.0
+      qs: 6.17.2
       sdk-base: 2.0.1
       stream-http: 2.8.2
       stream-wormhole: 1.1.0
       urllib: 2.44.1
       utility: 1.18.0
-      xml2js: 0.4.23
+      xml2js: 0.6.2
     transitivePeerDependencies:
       - proxy-agent
       - supports-color
@@ -1622,9 +1582,9 @@ snapshots:
 
   dateformat@2.2.0: {}
 
-  debug@2.6.9(supports-color@7.2.0):
+  debug@4.4.3(supports-color@7.2.0):
     dependencies:
-      ms: 2.0.0
+      ms: 2.1.3
     optionalDependencies:
       supports-color: 7.2.0
 
@@ -1755,15 +1715,6 @@ snapshots:
     dependencies:
       assert-plus: 1.0.0
 
-  glob@7.2.3:
-    dependencies:
-      fs.realpath: 1.0.0
-      inflight: 1.0.6
-      inherits: 2.0.4
-      minimatch: 3.1.5
-      once: 1.4.0
-      path-is-absolute: 1.0.1
-
   glob@9.3.1:
     dependencies:
       fs.realpath: 1.0.0
@@ -1804,11 +1755,6 @@ snapshots:
       safer-buffer: 2.1.2
 
   ignore@5.2.4: {}
-
-  inflight@1.0.6:
-    dependencies:
-      once: 1.4.0
-      wrappy: 1.0.2
 
   inherits@2.0.4: {}
 
@@ -1851,13 +1797,11 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  ko-sleep@1.1.4:
-    dependencies:
-      ms: 2.1.3
-
   locate-path@5.0.0:
     dependencies:
       p-locate: 4.1.0
+
+  lodash@4.18.1: {}
 
   lru-cache@7.18.3: {}
 
@@ -1897,8 +1841,6 @@ snapshots:
 
   mri@1.2.0: {}
 
-  ms@2.0.0: {}
-
   ms@2.1.3: {}
 
   multimatch@4.0.0:
@@ -1908,14 +1850,6 @@ snapshots:
       array-union: 2.1.0
       arrify: 2.0.1
       minimatch: 3.1.5
-
-  mz-modules@2.1.0:
-    dependencies:
-      glob: 7.2.3
-      ko-sleep: 1.1.4
-      mkdirp: 0.5.6
-      pump: 3.0.0
-      rimraf: 2.7.1
 
   mz@2.7.0:
     dependencies:
@@ -1963,8 +1897,6 @@ snapshots:
   p-try@2.2.0: {}
 
   path-exists@4.0.0: {}
-
-  path-is-absolute@1.0.1: {}
 
   path-key@3.1.1: {}
 
@@ -2044,10 +1976,6 @@ snapshots:
       util-deprecate: 1.0.2
 
   requires-port@1.0.0: {}
-
-  rimraf@2.7.1:
-    dependencies:
-      glob: 7.2.3
 
   sade@1.8.1:
     dependencies:
@@ -2229,7 +2157,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  xml2js@0.4.23:
+  xml2js@0.6.2:
     dependencies:
       sax: 1.2.4
       xmlbuilder: 11.0.1

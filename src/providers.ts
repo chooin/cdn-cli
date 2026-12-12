@@ -9,7 +9,14 @@ export async function createUploader(storage: Storage): Promise<Put> {
     case 'aliyun': {
       const { default: OSS } = await import('ali-oss');
       const { region, accessKeyId, accessKeySecret } = storage;
-      const client = new OSS({ bucket, region, accessKeyId, accessKeySecret });
+      const client = new OSS({
+        bucket,
+        region,
+        accessKeyId,
+        accessKeySecret,
+        authorizationV4: true,
+        secure: true,
+      });
       return async ({ from, to, isNoCache }) => {
         const options = isNoCache
           ? { headers: { 'Cache-Control': 'no-cache' } }
